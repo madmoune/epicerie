@@ -43,13 +43,30 @@ try {
   await assertSucceeds(getDocs(collection(alice, path)));
   await assertSucceeds(setDoc(ref, { ...fields, title: "Potage" }));
   await assertFails(setDoc(ref, { ...fields, extra: true }));
+  const item = (db) => doc(db, "users/alice/shopping/bananes");
+  const entry = {
+    title: "Bananes",
+    quantity: 6,
+    checked: false,
+    store: "",
+    price: null,
+    created: Date.now(),
+  };
+  await assertSucceeds(setDoc(item(alice), entry));
+  await assertSucceeds(getDocs(collection(alice, "users/alice/shopping")));
+  await assertSucceeds(setDoc(item(alice), { ...entry, checked: true }));
+  await assertFails(setDoc(item(alice), { ...entry, quantity: 0 }));
   for (const db of [user("bob"), env.unauthenticatedContext().firestore()]) {
     await assertFails(getDoc(recipe(db)));
     await assertFails(getDocs(collection(db, path)));
     await assertFails(setDoc(recipe(db), fields));
     await assertFails(deleteDoc(recipe(db)));
+    await assertFails(getDoc(item(db)));
+    await assertFails(setDoc(item(db), entry));
+    await assertFails(deleteDoc(item(db)));
   }
   await assertSucceeds(deleteDoc(ref));
+  await assertSucceeds(deleteDoc(item(alice)));
   console.log("Confidentialité et opérations de recettes validées");
 } finally {
   await env.cleanup();

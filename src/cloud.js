@@ -35,3 +35,13 @@ export const save = (uid, id, fields) =>
     updated: serverTimestamp(),
   });
 export const remove = (uid, id) => deleteDoc(doc(recipes(uid), id));
+const shopping = (uid) => collection(db, "users", uid, "shopping");
+export const watchList = (uid, update, fail) =>
+  onSnapshot(
+    shopping(uid),
+    (snap) => update(snap.docs.map((d) => ({ ...d.data(), id: d.id }))),
+    fail,
+  );
+export const writeItem = (uid, { id, ...fields }) =>
+  setDoc(doc(shopping(uid), id), fields);
+export const deleteItem = (uid, id) => deleteDoc(doc(shopping(uid), id));

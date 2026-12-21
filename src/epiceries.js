@@ -25,7 +25,7 @@ async function request(params, signal) {
 }
 
 const recent = (value, now) => Date.parse(value) >= now - 14 * 86400000;
-export function onlineOffer(p, now = Date.now()) {
+export function onlineOffer(p, now = Date.now(), includeRegular = false) {
   if (
     !p.id ||
     !p.name ||
@@ -33,7 +33,7 @@ export function onlineOffer(p, now = Date.now()) {
     !Number.isInteger(p.category) ||
     p.category < 1 ||
     p.category > 64 ||
-    !p.discounted ||
+    (p.discounted !== true && !(includeRegular && p.discounted === false)) ||
     !Object.hasOwn(stores, p.store) ||
     !Number.isFinite(p.price) ||
     p.price <= 0 ||
@@ -51,6 +51,7 @@ export function onlineOffer(p, now = Date.now()) {
   return {
     id: "ep:" + p.id,
     productId: p.id,
+    regular: p.discounted === false,
     title,
     store: stores[p.store],
     price: p.price,
@@ -66,13 +67,14 @@ export async function onlineDeals(
   signal,
   offset = 0,
   chains = Object.keys(stores),
+  includeRegular = false,
 ) {
   const pages = await Promise.allSettled(
     chains.map(async (store) => {
       const data = await request(
         {
           endpoint: "search",
-          discounted: true,
+          ...(includeRegular ? {} : { discounted: true }),
           store,
           limit: 24,
           offset,
@@ -90,7 +92,7 @@ export async function onlineDeals(
   for (let j = 0; j < 24; j++)
     for (const page of pages) {
       const row = page.value?.results[j];
-      const offer = row && onlineOffer(row);
+      const offer = row && onlineOffer(row, Date.now(), includeRegular);
       if (offer) items.set(offer.id, offer);
     }
   return {

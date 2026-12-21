@@ -1,7 +1,7 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /users/{uid}/recipes/{id} {
+    match /users/{uid} {
       function owner() {
         return request.auth != null && request.auth.uid == uid
           && request.auth.token.firebase.sign_in_provider == 'google.com'
@@ -16,8 +16,22 @@ service cloud.firestore {
           && r.servings is string && r.servings.size() <= 30
           && r.updated == request.time;
       }
-      allow read, delete: if owner();
-      allow create, update: if owner() && valid(request.resource.data);
+      match /recipes/{id} {
+        allow read, delete: if owner();
+        allow create, update: if owner() && valid(request.resource.data);
+      }
+      match /shopping/{id} {
+        function item(r) {
+          return r.keys().hasOnly(['title','quantity','checked','store','price','created'])
+            && r.title is string && r.title.size()>0 && r.title.size()<=500
+            && r.quantity is int && r.quantity>=1 && r.quantity<=999
+            && r.checked is bool && r.store is string && r.store.size()<=120
+            && (r.price==null || (r.price is number && r.price>0 && r.price<=100000))
+            && r.created is int;
+        }
+        allow read, delete: if owner();
+        allow create, update: if owner() && item(request.resource.data);
+      }
     }
   }
 }

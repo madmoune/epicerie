@@ -1,6 +1,12 @@
-# [Panier frais](https://madmoune.github.io/epicerie/)
+# [Épices & Riz](https://madmoune.github.io/epicerie/)
 
-Application en français pour trouver les spéciaux d’épicerie au Québec et tenir un carnet de recettes personnel.
+Application en français pour comparer les prix d’épicerie au Québec, préparer une liste d’achats et tenir un carnet de recettes personnel.
+
+## Liste d’épicerie
+
+L’accueil montre les rabais. Une recherche inclut aussi les prix courants d’épiceries.ca. Les filtres permettent de limiter la sélection aux rabais ou aux prix courants. Les prix affichés dans la liste sont ceux du moment de l’ajout.
+
+On peut ajouter des produits depuis les cartes ou saisir librement des articles et des quantités dans Ma liste. Sans connexion, la liste est partagée dans ce navigateur. Après connexion, la liste privée se synchronise dans Firestore sous `users/{uid}/shopping/{id}`. Le bouton de copie importe les articles locaux non cochés et absents du compte, sans supprimer la liste locale.
 
 ## Rabais
 

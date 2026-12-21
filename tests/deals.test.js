@@ -73,6 +73,10 @@ test("épiceries.ca distingue le prix relevé d’un prix régulier et d’une �
   };
   const today = Date.parse("2026-12-21");
   const offer = onlineOffer(p, today);
+  const regular = onlineOffer({ ...p, discounted: false }, today, true);
+  assert.equal(regular.regular, true);
+  assert.equal(regular.discount, undefined);
+  assert.equal(onlineOffer({ ...p, discounted: undefined }, today, true), null);
   assert.equal(offer.store, "Super C");
   assert.equal(offer.id, "ep:ab");
   assert.equal(offer.unit, "300 g");

@@ -261,6 +261,201 @@ sup {
   padding: 4px 10px;
   border-radius: 20px;
 }
+.price-modes,
+.add-list,
+.shopping-row,
+.counter,
+.shopping form,
+.shopping-row label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.price-modes {
+  background: #e7eee4;
+  width: fit-content;
+  border-radius: 24px;
+  padding: 4px;
+  margin-top: 20px;
+  gap: 2px;
+}
+.price-modes button {
+  padding: 9px 17px;
+  border-radius: 22px;
+}
+.price-modes [aria-pressed="true"] {
+  background: white;
+  box-shadow: 0 2px 4px #153f2515;
+}
+.price-modes + .categories {
+  margin: 14px 0 26px;
+}
+.badge.regular {
+  background: #e6efe1;
+  color: var(--green);
+}
+article.card {
+  display: flex;
+  flex-direction: column;
+}
+.add-list {
+  background: #eff5ec;
+  color: var(--green);
+  border-radius: 12px;
+  padding: 11px 6px;
+  margin: 0 14px 14px;
+  justify-content: center;
+}
+article .add-list {
+  margin-top: auto;
+}
+dialog .add-list,
+.empty .add-list {
+  margin: 15px auto;
+  padding: 12px 20px;
+}
+.add-list:hover {
+  background: #dcead7;
+  color: var(--green);
+}
+.shopping {
+  max-width: 800px;
+  margin: 15px auto;
+}
+.shopping h1 {
+  font-size: clamp(30px, 5vw, 46px);
+}
+.shopping form {
+  align-items: end;
+  background: #fff0c5;
+  padding: 22px;
+  border-radius: 20px;
+  margin: 24px 0 30px;
+}
+.shopping form label {
+  font-size: 14px;
+  font-weight: 650;
+}
+.shopping form label:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.shopping form label:nth-child(2) {
+  width: 76px;
+}
+.shopping form input {
+  margin-top: 6px;
+  font-size: 16px;
+  font-weight: 400;
+}
+.shopping-row {
+  background: white;
+  border: 1px solid var(--line);
+  padding: 14px 18px;
+  border-radius: 14px;
+  margin-bottom: 9px;
+}
+.shopping-row label {
+  flex: 1;
+  overflow-wrap: anywhere;
+  min-width: 0;
+  cursor: pointer;
+  font-weight: 600;
+}
+.shopping-row input {
+  width: 21px;
+  height: 21px;
+  flex: none;
+  accent-color: var(--green);
+}
+.shopping-row input:checked + span {
+  text-decoration: line-through;
+  color: #657068;
+}
+.shopping-row small {
+  display: block;
+  margin-top: 4px;
+  font-weight: 400;
+}
+.shopping-row button {
+  width: 34px;
+  height: 34px;
+}
+.shopping-row button:disabled {
+  opacity: 0.35;
+}
+.shopping-row > button {
+  color: #8c4331;
+}
+.counter {
+  background: #f2f5ef;
+  border-radius: 30px;
+  gap: 4px;
+}
+.shopping > h2 {
+  margin: 32px 0 18px;
+}
+@media (max-width: 1050px) {
+  .bar nav {
+    gap: 12px;
+  }
+  .bar nav button {
+    font-size: 13px;
+    gap: 4px;
+  }
+}
+@media (max-width: 640px) {
+  .bar nav {
+    justify-content: space-between;
+    gap: 4px;
+    height: 54px;
+  }
+  .bar nav button {
+    font-size: 12px;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .price-modes {
+    width: 100%;
+  }
+  .price-modes button {
+    flex: auto;
+    padding: 9px 4px;
+    font-size: 13px;
+  }
+  .add-list {
+    font-size: 12px;
+    margin: 0 7px 8px;
+    gap: 3px;
+  }
+  .add-list svg {
+    width: 16px;
+  }
+  .shopping form {
+    flex-wrap: wrap;
+    padding: 15px;
+  }
+  .shopping form button {
+    width: 100%;
+  }
+  .shopping-row {
+    padding: 12px 7px;
+    gap: 3px;
+    font-size: 14px;
+  }
+  .shopping-row label {
+    gap: 5px;
+  }
+  .shopping-row small {
+    font-size: 12px;
+  }
+  .shopping-row button {
+    width: 29px;
+  }
+  .shopping .toolbar button {
+    font-size: 12px;
+  }
+}
 .origin {
   color: var(--green);
   font-size: 12px;

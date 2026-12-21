@@ -30,6 +30,8 @@ import {
 } from "lucide-react";
 import { groups, loadDeals, normalize, isGrocer } from "./deals";
 import { onlineDeals, comparePrices } from "./epiceries";
+import { useShopping, ShoppingList, AddButton } from "./shopping";
+import { ListChecks } from "lucide-react";
 import { mergeDeals, rankDeals } from "./combined";
 import { auth, login, logout, watch, save, remove } from "./cloud";
 import "@fontsource-variable/dm-sans";
@@ -56,7 +58,7 @@ const cities = {
 };
 const city = (p) =>
   Object.keys(cities).find((c) => cities[c] === p) || format(p);
-const tabs = ["Rabais", "Mes recettes", "Favoris"];
+const tabs = ["Épicerie", "Mes recettes", "Favoris", "Ma liste"];
 function Modal({ close, children }) {
   const ref = useRef();
   useEffect(() => {
@@ -164,8 +166,12 @@ function Product({ item: i, detail = false }) {
   return (
     <>
       <div className="photo">
-        <span className="badge">
-          {i.discount == null ? "En rabais" : "−" + i.discount + " %"}
+        <span className={i.regular ? "badge regular" : "badge"}>
+          {i.regular
+            ? "Prix courant"
+            : i.discount == null
+              ? "En rabais"
+              : "−" + i.discount + " %"}
         </span>
         {i.image && broken !== i.image ? (
           <img
@@ -286,6 +292,9 @@ function App() {
     [recipes, setRecipes] = useState([]),
     [error, fail] = useState(""),
     [busy, wait] = useState(false);
+  const shopping = useShopping(user?.uid, fail);
+  const [mode, setMode] = useState("Rabais");
+  const includeRegular = mode !== "Rabais";
   const [postal, setPostal] = useState(localStorage.postal || cities.Montréal),
     [query, search] = useState(""),
     [draft, type] = useState(""),
@@ -335,7 +344,7 @@ function App() {
         "web",
         query.length === 1
           ? Promise.resolve({ items: [] })
-          : onlineDeals(query, signal),
+          : onlineDeals(query, signal, 0, undefined, includeRegular),
       );
     };
     refresh();
@@ -344,7 +353,7 @@ function App() {
       clearInterval(timer);
       activeRequest.current?.abort();
     };
-  }, [postal, query, reload, tab]);
+  }, [postal, query, reload, tab, includeRegular]);
   async function nextOffers() {
     const { signal } = activeRequest.current;
     setPending(true);
@@ -354,6 +363,7 @@ function App() {
         signal,
         data.web.offset,
         data.web.next,
+        includeRegular,
       );
       if (signal.aborted) return;
       setData((previous) => {
@@ -392,6 +402,7 @@ function App() {
     more(24);
   };
   const navigate = (n) => {
+    setMode("Rabais");
     page(n);
     reset();
     search("");
@@ -441,7 +452,11 @@ function App() {
   const items =
     tab === 2
       ? fav.filter((f) => isGrocer(f.store) && keepFavorite(f))
-      : mergeDeals(data?.flipp?.items || [], data?.web?.items || []);
+      : mergeDeals(data?.flipp?.items || [], data?.web?.items || []).filter(
+          (i) =>
+            mode === "Tous les prix" ||
+            (mode === "Prix courant" ? i.regular : !i.regular),
+        );
   const stores = [
     "Toutes les épiceries",
     ...new Set(
@@ -461,6 +476,11 @@ function App() {
     "Plus récents",
   ];
   const list = rankDeals(filtered, sort);
+  if (query && sort === "Sélection") {
+    const term = normalize(query);
+    const relevance = (i) => (normalize(i.title).startsWith(term) ? 1 : 0);
+    list.sort((a, b) => relevance(b) - relevance(a));
+  }
   const loading = tab === 0 && (!data?.flipp || !data?.web);
   const errors = [
     data?.flipp?.errors ? "Flipp" : null,
@@ -481,10 +501,10 @@ function App() {
         <div className="wrap bar">
           <button className="logo" onClick={() => navigate(0)}>
             <ShoppingBasket />
-            Panier frais
+            Épices &amp; Riz
           </button>
           <nav>
-            {[Tag, BookOpen, Heart].map((Icon, n) => (
+            {[Tag, BookOpen, Heart, ListChecks].map((Icon, n) => (
               <button
                 key={n}
                 aria-current={tab === n ? "page" : undefined}
@@ -521,13 +541,18 @@ function App() {
           <div className="hero">
             <img src="./panier.png" alt="" />
             <div>
-              <h1>Les rabais de la semaine</h1>
-              <p>Comparez les circulaires locales et les prix en ligne.</p>
+              <h1>
+                {includeRegular
+                  ? "Les prix d’épicerie"
+                  : "Les rabais de la semaine"}
+              </h1>
+              <p>Recherchez un produit, en rabais ou à prix courant.</p>
               <form
                 className="search"
                 onSubmit={(e) => {
                   e.preventDefault();
                   reset();
+                  setMode(draft.trim() ? "Tous les prix" : "Rabais");
                   search(draft.trim());
                 }}
               >
@@ -555,7 +580,19 @@ function App() {
             </div>
           </div>
         )}
-        {tab === 1 ? (
+        {tab === 3 ? (
+          <ShoppingList
+            key={user?.uid || "guest"}
+            shopping={shopping}
+            find={() => {
+              navigate(0);
+              setMode("Tous les prix");
+              requestAnimationFrame(() =>
+                document.querySelector(".search input")?.focus(),
+              );
+            }}
+          />
+        ) : tab === 1 ? (
           <>
             <div className="toolbar">
               <h2>Mes recettes</h2>
@@ -624,6 +661,27 @@ function App() {
                 </p>
               </>
             )}
+            {tab === 0 && (
+              <div
+                className="price-modes"
+                role="group"
+                aria-label="Type de prix"
+              >
+                {["Rabais", "Tous les prix", "Prix courant"].map((value) => (
+                  <button
+                    key={value}
+                    aria-pressed={mode === value}
+                    onClick={() => {
+                      setMode(value);
+                      reset();
+                      order("Sélection");
+                    }}
+                  >
+                    {value}
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="categories">
               {categories.map((c, k) => {
                 const Icon = icons[k];
@@ -648,7 +706,9 @@ function App() {
                   ? "Favoris"
                   : query
                     ? "« " + query + " »"
-                    : "Meilleurs rabais"}
+                    : includeRegular
+                      ? "Produits"
+                      : "Meilleurs rabais"}
                 {(tab === 2 || data) && <sup>{list.length}</sup>}
               </h2>
               <div className="filters">
@@ -699,11 +759,19 @@ function App() {
                     ? "Aucun favori actif"
                     : data?.web?.next?.length && tab === 0
                       ? "Aucun résultat dans la sélection chargée"
-                      : "Aucun rabais trouvé"}
+                      : "Aucun produit trouvé"}
                 </h2>
-                <button className="primary" onClick={() => navigate(0)}>
-                  Voir tous les rabais
-                </button>
+                {query ? (
+                  <AddButton
+                    shopping={shopping}
+                    product={{ title: query }}
+                    open={() => navigate(3)}
+                  />
+                ) : (
+                  <button className="primary" onClick={() => navigate(0)}>
+                    Voir tous les rabais
+                  </button>
+                )}
               </div>
             ) : (
               <div className="grid">
@@ -729,6 +797,11 @@ function App() {
                       >
                         <Heart fill={liked ? "currentColor" : "none"} />
                       </button>
+                      <AddButton
+                        shopping={shopping}
+                        product={item}
+                        open={() => navigate(3)}
+                      />
                     </article>
                   );
                 })}
@@ -736,7 +809,7 @@ function App() {
             )}
             {list.length > limit && (
               <button className="primary more" onClick={() => more(limit + 24)}>
-                Voir plus de rabais
+                Voir plus de produits
               </button>
             )}
             {tab === 0 &&
@@ -813,6 +886,11 @@ function App() {
           {i && (
             <>
               <Product item={i} detail />
+              <AddButton
+                shopping={shopping}
+                product={i}
+                open={() => navigate(3)}
+              />
               {i.flyer && (
                 <>
                   <p>
