@@ -17,6 +17,75 @@ export const groups = {
 };
 export const normalize = (s) =>
   s.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replaceAll("œ", "oe");
+const storeKey = (name) => normalize(name).replace(/[^a-z0-9]/g, "");
+const grocers = new Set(
+  [
+    "Adonis",
+    "Marché Adonis",
+    "Avril Supermarché Santé",
+    "Btrust Supermarket",
+    "Club Entrepôt et Wholesale Club",
+    "Club Entrepôt",
+    "Wholesale Club",
+    "Costco",
+    "Costco Wholesale",
+    "IGA",
+    "IGA Extra",
+    "Maxi",
+    "Maxi & Cie",
+    "Metro",
+    "Metro Plus",
+    "Provigo",
+    "Provigo Le Marché",
+    "Super C",
+    "Walmart",
+    "Walmart Supercentre",
+    "Tigre Géant",
+    "Giant Tiger",
+    "Marché Ami",
+    "Marché Bonichoix",
+    "Marché Richelieu",
+    "Les Marchés Tradition",
+    "Marchés Tradition",
+    "MarchesTAU",
+    "Rachelle Béry",
+    "Mayrand",
+    "Kim Phat",
+    "Les aliments M&M",
+    "Marché C & T",
+    "Val-Mont",
+    "La Boîte à Grains",
+    "Le Marché Végétarien",
+    "Loblaws",
+    "Real Canadian Superstore",
+    "Farmer's Pick",
+    "Green Fresh Supermarket",
+    "Grand Marché Col-Fax",
+    "L'Inter-Marché International",
+    "Marché Newon",
+    "Marché PA",
+    "Supermarché PA",
+    "PA Nature",
+    "Marché T&T",
+    "T&T Supermarket",
+    "Marché 5 Saisons",
+    "Marché Axep",
+    "Axep",
+    "Pasquier",
+    "Boucherie 4000",
+    "Jardin Mobile",
+    "Fruiterie 440",
+    "Marché 440",
+    "Euromarché",
+    "Marché Bonanza",
+    "Marché de l'Ouest",
+    "Supermarché Mourelatos",
+    "Marché alimentaire Métro",
+  ].map(storeKey),
+);
+export const isGrocer = (name) =>
+  typeof name === "string" && grocers.has(storeKey(name));
+
 export function category(name) {
   const s = normalize(name);
   const keys = Object.keys(groups);
@@ -58,15 +127,12 @@ export function offers(rows, now = Date.now()) {
     } = r;
     if (
       !name ||
-      !store ||
+      !isGrocer(store) ||
       !(price > 0 && old > price) ||
       !(Date.parse(start) <= now && now < Date.parse(end))
     )
       continue;
-    if (
-      (r._L1 && r._L1 !== "Food, Beverages & Tobacco") ||
-      /tobacco/i.test(r._L2)
-    )
+    if (r._L1 !== "Food, Beverages & Tobacco" || /tobacco/i.test(r._L2))
       continue;
     const raw = name.split("|")[0].trim();
     if (!raw) continue;
@@ -140,4 +206,3 @@ export async function loadDeals(postal, query, signal) {
   await Promise.all(Array.from({ length: 5 }, worker));
   return { items: offers(rows), errors };
 }
-

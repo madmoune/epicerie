@@ -9,6 +9,7 @@ test("épiceries.ca distingue le prix relevé d’un prix régulier et d’une �
     price: 5.97,
     discounted: true,
     store: "superc",
+    category: 22,
     size: "300 g",
     updated: "2026-12-18T02:06:13Z",
   };
@@ -25,12 +26,16 @@ test("épiceries.ca distingue le prix relevé d’un prix régulier et d’une �
     { updated: "?" },
     { updated: "2026-06-05" },
     { store: "?" },
+    { category: 65 },
+    { category: 71 },
   ])
     assert.equal(onlineOffer({ ...p, ...change }, today), null);
 });
 const row = {
   name: "SAUMON | SALMON",
-  merchant_name: "Marché",
+  merchant_name: "Metro",
+  _L1: "Food, Beverages & Tobacco",
+  _L2: "Food Items",
   current_price: 5,
   original_price: 10,
   valid_from: "2026-01-01",
@@ -39,7 +44,7 @@ const row = {
 const now = Date.parse("2026-01-03");
 test("classe les offres actives sans doublons", () => {
   const results = offers(
-    [row, row, { ...row, merchant_name: "Épicerie", current_price: 4 }],
+    [row, row, { ...row, merchant_name: "IGA", current_price: 4 }],
     now,
   );
   assert.deepEqual(
@@ -48,6 +53,27 @@ test("classe les offres actives sans doublons", () => {
   );
   assert.equal(results[0].title, "Saumon");
   assert.equal(results[0].group, "Viandes et poissons");
+});
+test("réserve les circulaires aux commerces alimentaires", () => {
+  const stores = [
+    "Home Hardware",
+    "Bureau en gros",
+    "Princess Auto",
+    "Jean Coutu",
+    "Familiprix Extra",
+    "Brunet",
+    "Métro Plus",
+    "Walmart",
+    "Costco",
+    "Marché C & T",
+  ];
+  assert.deepEqual(
+    offers(
+      stores.map((merchant_name) => ({ ...row, merchant_name })),
+      now,
+    ).map((i) => i.store),
+    stores.slice(6),
+  );
 });
 test("exclut offres expirées, futures, lots et comparaisons suspectes", () => {
   for (const change of [
@@ -58,6 +84,8 @@ test("exclut offres expirées, futures, lots et comparaisons suspectes", () => {
     { original_price: null },
     { current_price: 0 },
     { _L1: "Other" },
+    { _L1: undefined },
+    { _L2: "Tobacco Products" },
   ])
     assert.equal(offers([{ ...row, ...change }], now).length, 0);
 });

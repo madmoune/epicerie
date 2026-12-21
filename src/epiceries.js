@@ -29,6 +29,10 @@ export function onlineOffer(p, now = Date.now()) {
   if (
     !p.id ||
     !p.name ||
+    // Categories 65–71 cover household, personal, baby, pet and miscellaneous items.
+    !Number.isInteger(p.category) ||
+    p.category < 1 ||
+    p.category > 64 ||
     !p.discounted ||
     !Object.hasOwn(stores, p.store) ||
     !Number.isFinite(p.price) ||

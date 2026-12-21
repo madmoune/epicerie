@@ -28,7 +28,7 @@ import {
   Users,
   LogOut,
 } from "lucide-react";
-import { groups, loadDeals, normalize } from "./deals";
+import { groups, loadDeals, normalize, isGrocer } from "./deals";
 import { onlineDeals, comparePrices } from "./epiceries";
 import { auth, login, logout, watch, save, remove } from "./cloud";
 import "@fontsource-variable/dm-sans";
@@ -402,7 +402,10 @@ function App() {
       fail("Stockage local plein. Retirez quelques favoris.");
     }
   }
-  const items = tab === 2 ? fav.filter(keepFavorite) : data?.items || [];
+  const items =
+    tab === 2
+      ? fav.filter((f) => isGrocer(f.store) && keepFavorite(f))
+      : data?.items || [];
   const stores = [
     "Toutes les épiceries",
     ...new Set(
