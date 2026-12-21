@@ -872,8 +872,19 @@ dialog .photo img {
   flex-wrap: wrap;
   margin-bottom: 18px;
 }
-.lines {
-  white-space: pre-wrap;
+.preparation {
+  padding-left: 1.8em;
+  margin: 12px 0 24px;
+  line-height: 1.55;
+  color: #46584d;
+}
+.preparation li {
+  padding-left: 6px;
+  margin-bottom: 10px;
+}
+.preparation li::marker {
+  color: var(--green);
+  font-weight: 750;
 }
 .recipes {
   margin-top: 20px;

@@ -33,6 +33,7 @@ import { onlineDeals, comparePrices } from "./epiceries";
 import { useShopping, ShoppingList, AddButton } from "./shopping";
 import { IngredientEditor, RecipeItems } from "./recipe-items";
 import { ingredientRows, blankRow, lineText } from "./ingredients";
+import { preparationSteps } from "./preparation";
 import { ListChecks } from "lucide-react";
 import { mergeDeals, rankDeals } from "./combined";
 import {
@@ -1070,7 +1071,11 @@ function App() {
                   openList={() => navigate(3)}
                 />
                 <h3>Préparation</h3>
-                <p className="lines">{r.steps}</p>
+                <ol className="preparation">
+                  {preparationSteps(r.steps).map((step, index) => (
+                    <li key={index}>{step}</li>
+                  ))}
+                </ol>
                 <div className="row">
                   <button
                     className="primary"

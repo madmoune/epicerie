@@ -1,4 +1,11 @@
 import { test } from "node:test";
+import { preparationSteps } from "../src/preparation.js";
+test("une étape par ligne non vide, sans doubler les numéros", () => {
+  assert.deepEqual(
+    preparationSteps(" 1. Mélanger.\r\n  \r\n2) Cuire.\n1.5 minute de repos.\nServir.\n"),
+    ["Mélanger.", "Cuire.", "1.5 minute de repos.", "Servir."],
+  );
+});
 import assert from "node:assert/strict";
 import { offers } from "../src/deals.js";
 import {
