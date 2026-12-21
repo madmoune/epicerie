@@ -64,6 +64,7 @@ export function useShopping(uid, fail) {
     return update({
       id: old?.id || crypto.randomUUID(),
       title: label(p),
+      ...(p.note ? { note: p.note.slice(0, 600) } : {}),
       store: p.store || "",
       price: p.price ?? null,
       quantity: Math.min(
@@ -210,6 +211,8 @@ export function ShoppingList({ shopping, find }) {
                   />
                   <span>
                     {i.title}
+                    {i.note && <small>Recette · {i.note}</small>}
+                    {i.price == null && i.store && <small>{i.store}</small>}
                     {i.price != null && (
                       <small>
                         {i.store} · {i.price.toFixed(2).replace(".", ",")} $ à

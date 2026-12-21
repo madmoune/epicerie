@@ -733,6 +733,98 @@ a {
 .empty h2 {
   margin-bottom: 20px;
 }
+.ingredient-hint {
+  display: block;
+  margin-top: 5px;
+}
+.ingredients {
+  margin: 16px 0 24px;
+}
+.ingredient {
+  border: 1px solid var(--line);
+  padding: 14px;
+  border-radius: 16px;
+  margin: 10px 0;
+  background: #fafbf7;
+  overflow-wrap: anywhere;
+}
+.ingredient-fields,
+.lookup,
+.link-actions {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+}
+.ingredient-fields input:first-child {
+  width: 31%;
+  flex: none;
+}
+.ingredient input {
+  margin: 0;
+  padding: 10px;
+  font-size: 15px;
+}
+.ingredient small,
+.deal-link {
+  display: block;
+  margin-top: 6px;
+  font-size: 13px;
+}
+.deal-link {
+  color: var(--green);
+  font-weight: 750;
+}
+.link-actions {
+  margin-top: 10px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.ingredients button {
+  font-size: 13px;
+}
+.ingredients button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.ingredients svg {
+  width: 16px;
+  height: 16px;
+}
+.ingredient .item-add {
+  margin-top: 12px;
+  background: #e4efdf;
+  border-radius: 10px;
+  padding: 9px 13px;
+}
+.picker {
+  border-top: 1px solid var(--line);
+  margin-top: 12px;
+  padding-top: 12px;
+}
+.lookup {
+  margin-top: 10px;
+}
+.lookup .primary {
+  padding: 12px;
+}
+.picker .pick-product {
+  width: 100%;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  margin-top: 8px;
+  justify-content: space-between;
+  text-align: left;
+}
+.pick-product span:last-child {
+  text-align: right;
+  min-width: 80px;
+}
+.picker > small {
+  margin-bottom: 8px;
+}
+.ingredients > .primary {
+  width: 100%;
+}
 dialog {
   border: none;
   border-radius: 20px;

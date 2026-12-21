@@ -31,6 +31,8 @@ import {
 import { groups, loadDeals, normalize, isGrocer } from "./deals";
 import { onlineDeals, comparePrices } from "./epiceries";
 import { useShopping, ShoppingList, AddButton } from "./shopping";
+import { IngredientEditor, RecipeItems } from "./recipe-items";
+import { ingredientRows, blankRow, lineText } from "./ingredients";
 import { ListChecks } from "lucide-react";
 import { mergeDeals, rankDeals } from "./combined";
 import {
@@ -270,12 +272,21 @@ function Product({ item: i, detail = false }) {
     </>
   );
 }
-function RecipeForm({ recipe: r, submit, busy }) {
+function RecipeForm({ recipe: r, submit, busy, postal, stores }) {
+  const [rows, setRows] = useState(() =>
+    r.id ? ingredientRows(r) : [blankRow()],
+  );
+  const ingredients = rows.map(lineText).join("\n");
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        submit(Object.fromEntries(new FormData(e.currentTarget)));
+        if (ingredients.length <= 10000)
+          submit({
+            ...Object.fromEntries(new FormData(e.currentTarget)),
+            ingredients,
+            rows,
+          });
       }}
     >
       <h2>{r.id ? "Modifier la recette" : "Nouvelle recette"}</h2>
@@ -309,17 +320,15 @@ function RecipeForm({ recipe: r, submit, busy }) {
           />
         </label>
       </div>
-      <label>
-        Ingrédients
-        <textarea
-          required
-          rows="5"
-          name="ingredients"
-          placeholder="Un ingrédient par ligne"
-          defaultValue={r.ingredients}
-          maxLength={10000}
-        />
-      </label>
+      <IngredientEditor
+        rows={rows}
+        setRows={setRows}
+        postal={postal}
+        stores={stores}
+      />
+      {ingredients.length > 10000 && (
+        <p role="alert">Limite de 10 000 caractères pour les ingrédients.</p>
+      )}
       <label>
         Préparation
         <textarea
@@ -386,7 +395,11 @@ function App() {
         const saved = profile?.postal;
         const nextPostal = saved || localStorage.postal || cities.Montréal;
         const savedStores = Array.isArray(profile?.stores)
-          ? [...new Set(profile.stores.filter((store) => typeof store === "string"))]
+          ? [
+              ...new Set(
+                profile.stores.filter((store) => typeof store === "string"),
+              ),
+            ]
           : [];
         if (saved) {
           localStorage.postal = saved;
@@ -592,7 +605,10 @@ function App() {
     data?.web?.errors ? "épiceries.ca" : null,
   ].filter(Boolean);
   const i = modal?.item,
-    r = modal?.recipe;
+    r =
+      modal?.recipe?.id && !modal.edit
+        ? recipes.find((x) => x.id === modal.recipe.id)
+        : modal?.recipe;
   const loginButton = (
     <button className="primary" disabled={busy} onClick={() => action(login)}>
       <UserRound />
@@ -1023,6 +1039,8 @@ function App() {
             (modal.edit ? (
               <RecipeForm
                 recipe={r}
+                postal={postal}
+                stores={selectedStores}
                 busy={busy}
                 submit={(fields) => action(() => save(user.uid, r.id, fields))}
               />
@@ -1044,8 +1062,13 @@ function App() {
               <>
                 <h2>{r.title}</h2>
                 <Meta r={r} />
-                <h3>Ingrédients</h3>
-                <p className="lines">{r.ingredients}</p>
+                <RecipeItems
+                  recipe={r}
+                  postal={postal}
+                  stores={selectedStores}
+                  shopping={shopping}
+                  openList={() => navigate(3)}
+                />
                 <h3>Préparation</h3>
                 <p className="lines">{r.steps}</p>
                 <div className="row">

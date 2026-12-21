@@ -42,6 +42,20 @@ try {
   await assertSucceeds(setDoc(ref, fields));
   await assertSucceeds(getDocs(collection(alice, path)));
   await assertSucceeds(setDoc(ref, { ...fields, title: "Potage" }));
+  await assertSucceeds(
+    setDoc(ref, {
+      ...fields,
+      rows: [
+        {
+          id: "1",
+          quantity: "1",
+          name: "Courge",
+          link: { title: "Courge", store: "IGA" },
+        },
+      ],
+    }),
+  );
+  await assertFails(setDoc(ref, { ...fields, rows: "invalide" }));
   await assertFails(setDoc(ref, { ...fields, extra: true }));
   const profile = (db) => doc(db, "users/alice");
   const preferences = { postal: "H2X1Y4", stores: ["IGA", "Maxi"] };
@@ -50,7 +64,9 @@ try {
   await assertSucceeds(setDoc(profile(alice), { postal: "G1R4P5" }));
   await assertFails(setDoc(profile(alice), { postal: "A1A1A1" }));
   await assertFails(setDoc(profile(alice), { ...preferences, extra: true }));
-  await assertFails(setDoc(profile(alice), { postal: "H2X1Y4", stores: "IGA" }));
+  await assertFails(
+    setDoc(profile(alice), { postal: "H2X1Y4", stores: "IGA" }),
+  );
   const item = (db) => doc(db, "users/alice/shopping/bananes");
   const entry = {
     title: "Bananes",
@@ -61,6 +77,10 @@ try {
     created: Date.now(),
   };
   await assertSucceeds(setDoc(item(alice), entry));
+  await assertSucceeds(
+    setDoc(item(alice), { ...entry, note: "500 g de saumon" }),
+  );
+  await assertFails(setDoc(item(alice), { ...entry, note: 4 }));
   await assertSucceeds(getDocs(collection(alice, "users/alice/shopping")));
   await assertSucceeds(setDoc(item(alice), { ...entry, checked: true }));
   await assertFails(setDoc(item(alice), { ...entry, quantity: 0 }));

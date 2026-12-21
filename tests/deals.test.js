@@ -1,6 +1,47 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { offers } from "../src/deals.js";
+import {
+  ingredientRows,
+  ingredientQuery,
+  lineText,
+  productLink,
+} from "../src/ingredients.js";
+test("préserve les anciennes lignes et prépare une recherche modifiable", () => {
+  const lines = [
+    "2 tasses de lait",
+    "½ c. à thé de sel",
+    "250 g de saumon",
+    "2 gousses d’ail, hachées",
+    "Poivre au goût",
+  ];
+  const rows = ingredientRows({ ingredients: lines.join("\r\n") });
+  assert.deepEqual(rows.map(lineText), lines);
+  assert.deepEqual(lines.map(ingredientQuery), [
+    "lait",
+    "sel",
+    "saumon",
+    "ail",
+    "Poivre au goût",
+  ]);
+  assert.deepEqual(ingredientRows({ rows }), rows);
+});
+test("un lien conserve la référence du produit sans figer son prix", () => {
+  const link = productLink(
+    {
+      title: "Lait",
+      unit: "1 L",
+      store: "Metro",
+      productId: "x",
+      price: 5,
+      flyer: 24,
+    },
+    "lait",
+  );
+  assert.equal(link.flipp, true);
+  assert.equal(link.productId, "x");
+  assert.equal(link.price, undefined);
+});
 import { onlineOffer } from "../src/epiceries.js";
 import { mergeDeals, rankDeals } from "../src/combined.js";
 const local = {

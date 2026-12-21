@@ -24,6 +24,10 @@ Le tri repose sur le pourcentage arrondi de réduction entre le prix de référe
 
 ## Recettes
 
+Chaque ingrédient possède une quantité, un nom et un lien facultatif vers un produit. Les anciennes recettes restent lisibles ligne par ligne. Le bouton « Lier un produit » prépare une recherche modifiable. Le terme choisi est fourni à Flipp et à épiceries.ca, et le code postal seulement à Flipp. La recherche tient compte des épiceries du profil.
+
+À l’ouverture de la recette, les produits liés sont vérifiés avec le cache de 15 minutes. Pour épiceries.ca, le lien conserve l’identifiant du produit. Pour une circulaire Flipp, le rapprochement dépend du libellé, du format et du magasin. Une absence de prix ne permet pas de conclure à l’absence de rabais. La liste garde la quantité de la recette en note pour les produits liés. Le nombre d’unités à acheter se règle séparément.
+
 Firebase Authentication avec Google et Cloud Firestore. Chaque recette occupe un document sous `users/{uid}/recipes/{id}`. Les règles exigent une connexion Google vérifiée et un identifiant correspondant au propriétaire. Les recettes sont synchronisées en temps réel. La configuration Web de Firebase est publique. Ne jamais ajouter de clé de compte de service au dépôt.
 
 ## Développement

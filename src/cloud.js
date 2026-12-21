@@ -15,8 +15,10 @@ import {
   setDoc,
   deleteDoc,
   serverTimestamp,
+  runTransaction,
 } from "firebase/firestore";
 import config from "./firebase.json";
+import { ingredientRows } from "./ingredients";
 const app = initializeApp(config);
 export const auth = getAuth(app);
 const db = getFirestore(app);
@@ -42,6 +44,20 @@ export const save = (uid, id, fields) =>
   setDoc(id ? doc(recipes(uid), id) : doc(recipes(uid)), {
     ...fields,
     updated: serverTimestamp(),
+  });
+export const linkIngredient = (uid, id, row, link) =>
+  runTransaction(db, async (tx) => {
+    const ref = doc(recipes(uid), id);
+    const current = (await tx.get(ref)).data();
+    if (!current) throw Error("Recette introuvable");
+    const rows = ingredientRows(current);
+    const index = rows.findIndex(
+      (r) =>
+        r.id === row.id && r.name === row.name && r.quantity === row.quantity,
+    );
+    if (index < 0) throw Error("Ingrédient modifié");
+    rows[index] = { ...rows[index], link };
+    tx.update(ref, { rows, updated: serverTimestamp() });
   });
 export const remove = (uid, id) => deleteDoc(doc(recipes(uid), id));
 const shopping = (uid) => collection(db, "users", uid, "shopping");

@@ -17,7 +17,8 @@ service cloud.firestore {
       allow read: if owner();
       allow create, update: if owner() && validProfile(request.resource.data);
       function valid(r) {
-        return r.keys().hasOnly(['title','ingredients','steps','time','servings','updated'])
+        return r.keys().hasOnly(['title','ingredients','steps','time','servings','updated','rows'])
+          && (!r.keys().hasAny(['rows']) || (r.rows is list && r.rows.size() > 0 && r.rows.size() <= 200))
           && r.title is string && r.title.size() > 0 && r.title.size() <= 120
           && r.ingredients is string && r.ingredients.size() <= 10000
           && r.steps is string && r.steps.size() <= 30000
@@ -31,7 +32,8 @@ service cloud.firestore {
       }
       match /shopping/{id} {
         function item(r) {
-          return r.keys().hasOnly(['title','quantity','checked','store','price','created'])
+          return r.keys().hasOnly(['title','quantity','checked','store','price','created','note'])
+            && (!r.keys().hasAny(['note']) || (r.note is string && r.note.size() <= 600))
             && r.title is string && r.title.size()>0 && r.title.size()<=500
             && r.quantity is int && r.quantity>=1 && r.quantity<=999
             && r.checked is bool && r.store is string && r.store.size()<=120
