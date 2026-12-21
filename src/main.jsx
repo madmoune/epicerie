@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import { groups, loadDeals, normalize, isGrocer } from "./deals";
 import { onlineDeals, comparePrices } from "./epiceries";
+import { mergeDeals, rankDeals } from "./combined";
 import { auth, login, logout, watch, save, remove } from "./cloud";
 import "@fontsource-variable/dm-sans";
 import "@fontsource-variable/fraunces";
@@ -96,7 +97,14 @@ function Filter({ icon: Icon, value, options, set, label }) {
     </label>
   );
 }
-const keepFavorite = (f) => f.productId || Date.parse(f.end) > Date.now();
+const keepFavorite = (f) =>
+  (!f.flyer && f.productId) || Date.parse(f.end) > Date.now();
+const sameOffer = (a, b) =>
+  a.id === b.id ||
+  (a.productId &&
+    a.productId === b.productId &&
+    a.store === b.store &&
+    a.price === b.price);
 function Comparison({ id }) {
   const [prices, setPrices] = useState(null);
   useEffect(() => {
@@ -157,7 +165,7 @@ function Product({ item: i, detail = false }) {
     <>
       <div className="photo">
         <span className="badge">
-          {i.productId ? "En rabais" : "−" + i.discount + " %"}
+          {i.discount == null ? "En rabais" : "−" + i.discount + " %"}
         </span>
         {i.image && broken !== i.image ? (
           <img
@@ -186,10 +194,17 @@ function Product({ item: i, detail = false }) {
           </strong>
           {i.old && <del>{money(i.old)}</del>} <small>{i.unit}</small>
         </div>
+        <div className="origin">
+          {i.flyer
+            ? i.productId
+              ? "Flipp + épiceries.ca"
+              : "Flipp"
+            : "épiceries.ca"}
+        </div>
         <div className="expiry">
           <CalendarDays />
-          {i.productId
-            ? "épiceries.ca · Mis à jour le " + date(i.updated)
+          {!i.flyer
+            ? "Mis à jour le " + date(i.updated)
             : "Jusqu’au " + date(i.end)}
         </div>
       </div>
@@ -263,7 +278,6 @@ function RecipeForm({ recipe: r, submit, busy }) {
   );
 }
 function App() {
-  const [online, setOnline] = useState(false);
   const [pending, setPending] = useState(false);
   const activeRequest = useRef(null);
   const [tab, page] = useState(0),
@@ -282,7 +296,7 @@ function App() {
   );
   const [group, choose] = useState("Tout"),
     [store, filter] = useState("Toutes les épiceries"),
-    [sort, order] = useState("Plus gros rabais"),
+    [sort, order] = useState("Sélection"),
     [limit, more] = useState(24);
   useEffect(
     () =>
@@ -307,20 +321,22 @@ function App() {
       const controller = (activeRequest.current = new AbortController());
       setPending(false);
       setData(null);
-      if (online && query.length === 1) {
-        setData({ items: [], errors: 0 });
-        return;
+      const { signal } = controller;
+      function receive(source, request) {
+        request
+          .catch(() => ({ items: [], errors: 1 }))
+          .then((result) => {
+            if (!signal.aborted)
+              setData((previous) => ({ ...previous, [source]: result }));
+          });
       }
-      (online
-        ? onlineDeals(query, controller.signal)
-        : loadDeals(postal, query, controller.signal)
-      )
-        .then((d) => {
-          if (!controller.signal.aborted) setData(d);
-        })
-        .catch(() => {
-          if (!controller.signal.aborted) setData({ errors: 1, items: [] });
-        });
+      receive("flipp", loadDeals(postal, query, signal));
+      receive(
+        "web",
+        query.length === 1
+          ? Promise.resolve({ items: [] })
+          : onlineDeals(query, signal),
+      );
     };
     refresh();
     const timer = setInterval(refresh, 900000);
@@ -328,22 +344,38 @@ function App() {
       clearInterval(timer);
       activeRequest.current?.abort();
     };
-  }, [postal, query, reload, tab, online]);
+  }, [postal, query, reload, tab]);
   async function nextOffers() {
     const { signal } = activeRequest.current;
     setPending(true);
     try {
-      const page = await onlineDeals(query, signal, data.offset, data.next);
-      if (signal.aborted) return;
-      const unique = new Map(
-        [...data.items, ...page.items].map((item) => [item.id, item]),
+      const page = await onlineDeals(
+        query,
+        signal,
+        data.web.offset,
+        data.web.next,
       );
-      setData({
-        ...page,
-        items: [...unique.values()],
-        errors: data.errors + page.errors,
+      if (signal.aborted) return;
+      setData((previous) => {
+        const unique = new Map(
+          [...previous.web.items, ...page.items].map((item) => [item.id, item]),
+        );
+        return {
+          ...previous,
+          web: {
+            ...page,
+            items: [...unique.values()],
+            errors: (previous.web.errors || 0) + page.errors,
+          },
+        };
       });
-      more(limit + 24);
+      more((count) => count + 24);
+    } catch {
+      if (!signal.aborted)
+        setData((previous) => ({
+          ...previous,
+          web: { ...previous.web, errors: 1 },
+        }));
     } finally {
       if (!signal.aborted) setPending(false);
     }
@@ -387,12 +419,16 @@ function App() {
       wait(false);
     }
   }
-  const fav = favorites[postal] || [];
+  const saved = (favorites[postal] || []).filter(keepFavorite);
+  const fav = mergeDeals(
+    saved.filter((f) => f.flyer),
+    saved.filter((f) => !f.flyer),
+  );
   function toggle(i) {
     const updated = {
       ...favorites,
-      [postal]: fav.some((f) => f.id === i.id)
-        ? fav.filter((f) => f.id !== i.id)
+      [postal]: fav.some((f) => keepFavorite(f) && sameOffer(f, i))
+        ? fav.filter((f) => !sameOffer(f, i))
         : [i, ...fav].filter(keepFavorite),
     };
     try {
@@ -405,32 +441,31 @@ function App() {
   const items =
     tab === 2
       ? fav.filter((f) => isGrocer(f.store) && keepFavorite(f))
-      : data?.items || [];
+      : mergeDeals(data?.flipp?.items || [], data?.web?.items || []);
   const stores = [
     "Toutes les épiceries",
     ...new Set(
       items.map((i) => i.store).sort((a, b) => a.localeCompare(b, "fr")),
     ),
   ];
-  const list = items.filter(
+  const filtered = items.filter(
     (i) =>
       (group === "Tout" || group === i.group) &&
       (store === stores[0] || store === i.store),
   );
-  const sorts =
-    online && tab === 0
-      ? ["Sélection", "Prix croissant", "Plus récents"]
-      : ["Plus gros rabais", "Prix croissant", "Fin imminente"];
-  const currentSort = sorts.includes(sort) ? sort : sorts[0];
-  list.sort((a, b) =>
-    currentSort === "Prix croissant"
-      ? a.price - b.price
-      : currentSort === "Fin imminente"
-        ? (Date.parse(a.end) || Infinity) - (Date.parse(b.end) || Infinity)
-        : currentSort === "Plus récents"
-          ? Date.parse(b.updated) - Date.parse(a.updated)
-          : (b.discount ?? -1) - (a.discount ?? -1),
-  );
+  const sorts = [
+    "Sélection",
+    "Prix croissant",
+    "Plus gros rabais",
+    "Fin imminente",
+    "Plus récents",
+  ];
+  const list = rankDeals(filtered, sort);
+  const loading = tab === 0 && (!data?.flipp || !data?.web);
+  const errors = [
+    data?.flipp?.errors ? "Flipp" : null,
+    data?.web?.errors ? "épiceries.ca" : null,
+  ].filter(Boolean);
   const i = modal?.item,
     r = modal?.recipe;
   const loginButton = (
@@ -487,11 +522,7 @@ function App() {
             <img src="./panier.png" alt="" />
             <div>
               <h1>Les rabais de la semaine</h1>
-              <p>
-                {online
-                  ? "Comparez les prix en ligne de six épiceries au Québec."
-                  : "Comparez les spéciaux des épiceries près de chez vous."}
-              </p>
+              <p>Comparez les circulaires locales et les prix en ligne.</p>
               <form
                 className="search"
                 onSubmit={(e) => {
@@ -593,30 +624,6 @@ function App() {
                 </p>
               </>
             )}
-            {tab === 0 && (
-              <div
-                className="sources"
-                role="group"
-                aria-label="Source des rabais"
-              >
-                {[
-                  "Flipp · Circulaires locales",
-                  "épiceries.ca · Prix en ligne",
-                ].map((label, n) => (
-                  <button
-                    key={label}
-                    aria-pressed={online === Boolean(n)}
-                    onClick={() => {
-                      setOnline(Boolean(n));
-                      reset();
-                      order(n ? "Sélection" : "Plus gros rabais");
-                    }}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            )}
             <div className="categories">
               {categories.map((c, k) => {
                 const Icon = icons[k];
@@ -641,9 +648,7 @@ function App() {
                   ? "Favoris"
                   : query
                     ? "« " + query + " »"
-                    : online
-                      ? "Rabais en ligne"
-                      : "Meilleurs rabais"}
+                    : "Meilleurs rabais"}
                 {(tab === 2 || data) && <sup>{list.length}</sup>}
               </h2>
               <div className="filters">
@@ -661,24 +666,26 @@ function App() {
                   label="Trier"
                   icon={ArrowDownUp}
                   options={sorts}
-                  value={currentSort}
+                  value={sort}
                   set={order}
                 />
               </div>
             </div>
-            {tab === 0 && online && (
-              <p className="source-note">
-                Prix au Québec, sans filtre par code postal. Le tri et les
-                filtres s’appliquent aux produits chargés.
+            {tab === 0 && (
+              <p className="source-note" aria-live="polite">
+                Flipp · {format(postal)} &nbsp; / &nbsp; épiceries.ca · Québec
+                {loading && " · Chargement en cours…"}
+                {query.length === 1 &&
+                  " · Deux caractères minimum pour épiceries.ca."}
               </p>
             )}
-            {tab === 0 && !!data?.errors && (
+            {tab === 0 && errors.length > 0 && (
               <p>
-                Certains résultats sont indisponibles.{" "}
+                Résultats incomplets pour {errors.join(" et ")}.{" "}
                 <button onClick={() => retry(reload + 1)}>Réessayer</button>
               </p>
             )}
-            {tab === 0 && !data ? (
+            {loading && !list.length ? (
               <div className="grid" aria-label="Chargement des rabais">
                 {[1, 2, 3, 4].map((n) => (
                   <div className="skeleton" key={n} />
@@ -690,11 +697,9 @@ function App() {
                 <h2>
                   {tab === 2 && !items.length
                     ? "Aucun favori actif"
-                    : online && tab === 0 && query.length === 1
-                      ? "Entrez au moins deux caractères"
-                      : data?.next?.length && tab === 0
-                        ? "Aucun résultat dans la sélection chargée"
-                        : "Aucun rabais trouvé"}
+                    : data?.web?.next?.length && tab === 0
+                      ? "Aucun résultat dans la sélection chargée"
+                      : "Aucun rabais trouvé"}
                 </h2>
                 <button className="primary" onClick={() => navigate(0)}>
                   Voir tous les rabais
@@ -703,7 +708,9 @@ function App() {
             ) : (
               <div className="grid">
                 {list.slice(0, limit).map((item) => {
-                  const liked = fav.some((f) => f.id === item.id);
+                  const liked = fav.some(
+                    (f) => keepFavorite(f) && sameOffer(f, item),
+                  );
                   return (
                     <article key={item.id} className="card">
                       <button
@@ -733,8 +740,7 @@ function App() {
               </button>
             )}
             {tab === 0 &&
-              online &&
-              data?.next?.length > 0 &&
+              data?.web?.next?.length > 0 &&
               list.length <= limit && (
                 <button
                   className="primary more"
@@ -807,9 +813,7 @@ function App() {
           {i && (
             <>
               <Product item={i} detail />
-              {i.productId ? (
-                <Comparison id={i.productId} />
-              ) : (
+              {i.flyer && (
                 <>
                   <p>
                     Économie annoncée de {money(i.old - i.price)}. Vérifiez les
@@ -832,6 +836,7 @@ function App() {
                   </a>
                 </>
               )}
+              {i.productId && <Comparison id={i.productId} />}
             </>
           )}
           {r &&

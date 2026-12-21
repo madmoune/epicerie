@@ -2,6 +2,64 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { offers } from "../src/deals.js";
 import { onlineOffer } from "../src/epiceries.js";
+import { mergeDeals, rankDeals } from "../src/combined.js";
+const local = {
+  id: 1,
+  flyer: 22,
+  store: "Super C",
+  title: "Saumon coho fumé Nanuk",
+  price: 7.99,
+  discount: 30,
+};
+const web = {
+  id: "ep:abc",
+  productId: "abc",
+  store: "Super C",
+  title: "Saumon coho fumé surgelé · Nanuk",
+  unit: "140g",
+  price: 7.99,
+};
+test("fusionne les offres concordantes et conserve les deux fiches", () => {
+  const result = mergeDeals([local], [web]);
+  assert.equal(result.length, 1);
+  assert.equal(result[0].productId, "abc");
+  assert.equal(result[0].flyer, 22);
+  assert.equal(result[0].discount, 30);
+  assert.equal(result[0].unit, "140g");
+  assert.equal(
+    mergeDeals([{ ...local, title: local.title + " 0,14 kg" }], [web]).length,
+    1,
+  );
+});
+test("préserve les formats, marques, magasins, prix et variantes ambiguës", () => {
+  for (const change of [
+    { price: 9 },
+    { store: "IGA" },
+    { title: "Saumon coho fumé Grizzly" },
+    { unit: "/lb" },
+    { unit: "250 g" },
+  ])
+    assert.equal(
+      mergeDeals([{ ...local, unit: "140 g", ...change }], [web]).length,
+      2,
+    );
+  assert.equal(
+    mergeDeals(
+      [local],
+      [web, { ...web, id: "ep:z", productId: "z", unit: "250g" }],
+    ).length,
+    3,
+  );
+});
+test("alterne les sources et trie les prix ensemble", () => {
+  const low = { ...local, id: 2, price: 3, discount: 10 };
+  assert.deepEqual(rankDeals([local, low, web], "Sélection"), [
+    local,
+    web,
+    low,
+  ]);
+  assert.equal(rankDeals([web, local, low], "Prix croissant")[0], low);
+});
 test("épiceries.ca distingue le prix relevé d’un prix régulier et d’une échéance", () => {
   const p = {
     id: "ab",

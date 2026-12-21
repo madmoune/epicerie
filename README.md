@@ -6,7 +6,9 @@ Application en français pour trouver les spéciaux d’épicerie au Québec et 
 
 Flipp est limité aux enseignes alimentaires répertoriées dans `src/deals.js` et aux produits classés comme aliments ou boissons. Les commerces mixtes avec une offre d’épicerie, dont Walmart et Costco, restent inclus. Les nouveaux commerces doivent être ajoutés à cette liste. Pour épiceries.ca, les catégories 1 à 64 correspondent aux aliments et boissons.
 
-Le sélecteur conserve la recherche entre Flipp et [épiceries.ca](https://epiceries.ca/developers). Ce dernier service reçoit le terme recherché et le filtre de magasin, sans code postal. La vue en ligne demande jusqu’à 24 produits en rabais par enseigne et par page, selon le magasin le moins cher. La fiche charge les prix disponibles pour le même identifiant de produit. Les dates affichées sont les mises à jour des données. L’API de recherche ne fournit ni prix régulier ni date d’expiration. Les favoris en ligne conservent donc le prix enregistré jusqu’au retrait manuel.
+Une seule recherche interroge Flipp et [épiceries.ca](https://epiceries.ca/developers) en parallèle. Seul Flipp reçoit le code postal. Épiceries.ca requiert deux caractères pour une recherche textuelle et renvoie jusqu’à 24 produits par enseigne et par page. Les relevés de plus de 14 jours sont écartés.
+
+La sélection alterne les deux sources. Une carte commune conserve les deux liens lorsque le commerce, le prix et les mots du produit concordent après normalisation et que les formats sont compatibles. Si un format manque, il faut une correspondance unique et au moins deux mots significatifs. Les cas ambigus restent séparés. Les résultats d’épiceries.ca seuls n’ont ni pourcentage ni échéance et leurs favoris conservent le prix enregistré jusqu’au retrait manuel.
 
 Montréal est le secteur initial. On peut choisir une autre ville ou saisir un code postal du Québec. Le navigateur transmet le code postal et les mots recherchés à Flipp. Le secteur et les favoris restent dans le stockage local du navigateur, partagé entre les utilisateurs de ce navigateur.
 
