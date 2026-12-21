@@ -33,7 +33,16 @@ import { onlineDeals, comparePrices } from "./epiceries";
 import { useShopping, ShoppingList, AddButton } from "./shopping";
 import { ListChecks } from "lucide-react";
 import { mergeDeals, rankDeals } from "./combined";
-import { auth, login, logout, watch, save, remove } from "./cloud";
+import {
+  auth,
+  login,
+  logout,
+  watch,
+  save,
+  remove,
+  watchProfile,
+  saveProfile,
+} from "./cloud";
 import "@fontsource-variable/dm-sans";
 import "@fontsource-variable/fraunces";
 import "./style.css";
@@ -97,6 +106,50 @@ function Filter({ icon: Icon, value, options, set, label }) {
         ))}
       </select>
     </label>
+  );
+}
+function StoreFilter({ options, value, set, label }) {
+  const all = options[0];
+  const selectedLabel =
+    value.length === 0
+      ? all
+      : value.length === 1
+        ? value[0]
+        : `${value.length} épiceries`;
+  const toggle = (name) =>
+    set(
+      value.includes(name)
+        ? value.filter((store) => store !== name)
+        : [...value, name],
+    );
+  return (
+    <details className="filter store-filter">
+      <summary aria-label={label}>
+        <Store />
+        <span>{selectedLabel}</span>
+        <ChevronDown />
+      </summary>
+      <div className="store-menu" role="group" aria-label={label}>
+        <label>
+          <input
+            type="checkbox"
+            checked={value.length === 0}
+            onChange={() => set([])}
+          />
+          {all}
+        </label>
+        {options.slice(1).map((name) => (
+          <label key={name}>
+            <input
+              type="checkbox"
+              checked={value.includes(name)}
+              onChange={() => toggle(name)}
+            />
+            {name}
+          </label>
+        ))}
+      </div>
+    </details>
   );
 }
 const keepFavorite = (f) =>
@@ -289,6 +342,7 @@ function App() {
   const [tab, page] = useState(0),
     [modal, show] = useState(null),
     [user, setUser] = useState(null),
+    [profileUid, setProfileUid] = useState(null),
     [recipes, setRecipes] = useState([]),
     [error, fail] = useState(""),
     [busy, wait] = useState(false);
@@ -304,19 +358,58 @@ function App() {
     JSON.parse(localStorage.favs || "{}"),
   );
   const [group, choose] = useState("Tout"),
-    [store, filter] = useState("Toutes les épiceries"),
+    [selectedStores, setSelectedStores] = useState([]),
     [sort, order] = useState("Sélection"),
     [limit, more] = useState(24);
   useEffect(
     () =>
       auth.onAuthStateChanged((u) => {
         setUser(u);
+        setProfileUid(null);
+        setSelectedStores([]);
         setRecipes([]);
         show(null);
         fail("");
       }),
     [],
   );
+  const profileReady = !user || profileUid === user.uid;
+  useEffect(() => {
+    if (!user) {
+      setProfileUid(null);
+      return;
+    }
+    setProfileUid(null);
+    return watchProfile(
+      user.uid,
+      (profile) => {
+        const saved = profile?.postal;
+        const nextPostal = saved || localStorage.postal || cities.Montréal;
+        const savedStores = Array.isArray(profile?.stores)
+          ? [...new Set(profile.stores.filter((store) => typeof store === "string"))]
+          : [];
+        if (saved) {
+          localStorage.postal = saved;
+          setPostal(saved);
+        } else setPostal(nextPostal);
+        setSelectedStores(savedStores);
+        if (!profile || !saved || !Array.isArray(profile.stores))
+          saveProfile(user.uid, {
+            postal: nextPostal,
+            stores: savedStores,
+          }).catch(() =>
+            fail("Impossible de sauvegarder vos préférences de compte."),
+          );
+        setProfileUid(user.uid);
+      },
+      () => {
+        setProfileUid(user.uid);
+        fail(
+          "Impossible de charger votre profil. Le code postal de cet appareil sera utilisé.",
+        );
+      },
+    );
+  }, [user]);
   useEffect(() => {
     if (user)
       return watch(user.uid, setRecipes, () =>
@@ -324,7 +417,7 @@ function App() {
       );
   }, [user]);
   useEffect(() => {
-    if (tab !== 0) return;
+    if (tab !== 0 || !profileReady) return;
     const refresh = () => {
       activeRequest.current?.abort();
       const controller = (activeRequest.current = new AbortController());
@@ -353,7 +446,7 @@ function App() {
       clearInterval(timer);
       activeRequest.current?.abort();
     };
-  }, [postal, query, reload, tab, includeRegular]);
+  }, [postal, query, reload, tab, includeRegular, profileReady]);
   async function nextOffers() {
     const { signal } = activeRequest.current;
     setPending(true);
@@ -398,7 +491,6 @@ function App() {
   };
   const reset = () => {
     choose("Tout");
-    filter("Toutes les épiceries");
     more(24);
   };
   const navigate = (n) => {
@@ -413,7 +505,20 @@ function App() {
   const locate = (p) => {
     localStorage.postal = p;
     setPostal(p);
+    if (user)
+      saveProfile(user.uid, { postal: p }).catch(() =>
+        fail("Impossible de sauvegarder votre code postal."),
+      );
     navigate(0);
+  };
+  const selectStores = (next) => {
+    const unique = [...new Set(next)];
+    setSelectedStores(unique);
+    more(24);
+    if (user)
+      saveProfile(user.uid, { postal, stores: unique }).catch(() =>
+        fail("Impossible de sauvegarder vos préférences."),
+      );
   };
   async function action(fn) {
     wait(true);
@@ -466,7 +571,7 @@ function App() {
   const filtered = items.filter(
     (i) =>
       (group === "Tout" || group === i.group) &&
-      (store === stores[0] || store === i.store),
+      (!selectedStores.length || selectedStores.includes(i.store)),
   );
   const sorts = [
     "Sélection",
@@ -712,15 +817,11 @@ function App() {
                 {(tab === 2 || data) && <sup>{list.length}</sup>}
               </h2>
               <div className="filters">
-                <Filter
+                <StoreFilter
                   label="Épicerie"
-                  icon={Store}
                   options={stores}
-                  value={store}
-                  set={(v) => {
-                    filter(v);
-                    more(24);
-                  }}
+                  value={selectedStores}
+                  set={selectStores}
                 />
                 <Filter
                   label="Trier"
@@ -877,6 +978,7 @@ function App() {
             <>
               <h2>Mon compte</h2>
               <p>{user?.email}</p>
+              <p>Code postal enregistré : {format(postal)}</p>
               <button onClick={() => action(logout)}>
                 <LogOut />
                 Se déconnecter

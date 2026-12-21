@@ -7,6 +7,15 @@ service cloud.firestore {
           && request.auth.token.firebase.sign_in_provider == 'google.com'
           && request.auth.token.email_verified == true;
       }
+      function validProfile(r) {
+        return r.keys().hasOnly(['postal','stores'])
+          && r.postal is string
+          && r.postal.matches('^[GHJ][0-9][ABCEGHJKLMNPRSTVWXYZ][0-9][ABCEGHJKLMNPRSTVWXYZ][0-9]$')
+          && (!r.keys().hasAny(['stores'])
+            || (r.stores is list && r.stores.size() <= 100));
+      }
+      allow read: if owner();
+      allow create, update: if owner() && validProfile(request.resource.data);
       function valid(r) {
         return r.keys().hasOnly(['title','ingredients','steps','time','servings','updated'])
           && r.title is string && r.title.size() > 0 && r.title.size() <= 120

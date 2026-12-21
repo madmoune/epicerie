@@ -22,6 +22,15 @@ export const auth = getAuth(app);
 const db = getFirestore(app);
 export const login = () => signInWithPopup(auth, new GoogleAuthProvider());
 export const logout = () => signOut(auth);
+const profile = (uid) => doc(db, "users", uid);
+export const watchProfile = (uid, update, fail) =>
+  onSnapshot(
+    profile(uid),
+    (snap) => update(snap.exists() ? snap.data() : null),
+    fail,
+  );
+export const saveProfile = (uid, fields) =>
+  setDoc(profile(uid), fields, { merge: true });
 const recipes = (uid) => collection(db, "users", uid, "recipes");
 export const watch = (uid, update, fail) =>
   onSnapshot(

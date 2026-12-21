@@ -16,7 +16,7 @@ Une seule recherche interroge Flipp et [épiceries.ca](https://epiceries.ca/deve
 
 La sélection alterne les deux sources. Une carte commune conserve les deux liens lorsque le commerce, le prix et les mots du produit concordent après normalisation et que les formats sont compatibles. Si un format manque, il faut une correspondance unique et au moins deux mots significatifs. Les cas ambigus restent séparés. Les résultats d’épiceries.ca seuls n’ont ni pourcentage ni échéance et leurs favoris conservent le prix enregistré jusqu’au retrait manuel.
 
-Montréal est le secteur initial. On peut choisir une autre ville ou saisir un code postal du Québec. Le navigateur transmet le code postal et les mots recherchés à Flipp. Le secteur et les favoris restent dans le stockage local du navigateur, partagé entre les utilisateurs de ce navigateur.
+Montréal est le secteur initial. On peut choisir une autre ville ou saisir un code postal du Québec. Le navigateur transmet le code postal et les mots recherchés à Flipp. Le code postal et la sélection d’épiceries sont enregistrés dans le profil Firestore du compte connecté; sans compte, le code postal reste dans le stockage local du navigateur. Les favoris restent dans le stockage local du navigateur.
 
 L’accueil effectue des recherches sur une sélection de produits courants. Une recherche manuelle interroge directement Flipp. Les résultats sont conservés en mémoire 15 minutes. La source publique non officielle peut changer ou être indisponible. Les images et les prix proviennent des circulaires des détaillants diffusées par Flipp.
 

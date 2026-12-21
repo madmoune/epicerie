@@ -43,6 +43,14 @@ try {
   await assertSucceeds(getDocs(collection(alice, path)));
   await assertSucceeds(setDoc(ref, { ...fields, title: "Potage" }));
   await assertFails(setDoc(ref, { ...fields, extra: true }));
+  const profile = (db) => doc(db, "users/alice");
+  const preferences = { postal: "H2X1Y4", stores: ["IGA", "Maxi"] };
+  await assertSucceeds(setDoc(profile(alice), preferences));
+  await assertSucceeds(getDoc(profile(alice)));
+  await assertSucceeds(setDoc(profile(alice), { postal: "G1R4P5" }));
+  await assertFails(setDoc(profile(alice), { postal: "A1A1A1" }));
+  await assertFails(setDoc(profile(alice), { ...preferences, extra: true }));
+  await assertFails(setDoc(profile(alice), { postal: "H2X1Y4", stores: "IGA" }));
   const item = (db) => doc(db, "users/alice/shopping/bananes");
   const entry = {
     title: "Bananes",
@@ -61,6 +69,9 @@ try {
     await assertFails(getDocs(collection(db, path)));
     await assertFails(setDoc(recipe(db), fields));
     await assertFails(deleteDoc(recipe(db)));
+    await assertFails(getDoc(profile(db)));
+    await assertFails(setDoc(profile(db), preferences));
+    await assertFails(deleteDoc(profile(db)));
     await assertFails(getDoc(item(db)));
     await assertFails(setDoc(item(db), entry));
     await assertFails(deleteDoc(item(db)));
