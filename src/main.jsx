@@ -151,21 +151,26 @@ function Comparison({ id }) {
   );
 }
 function Product({ item: i, detail = false }) {
+  const [broken, setBroken] = useState(null);
+  const CategoryIcon = icons[categories.indexOf(i.group)] || ShoppingBasket;
   return (
     <>
       <div className="photo">
         <span className="badge">
           {i.productId ? "En rabais" : "−" + i.discount + " %"}
         </span>
-        {i.image ? (
+        {i.image && broken !== i.image ? (
           <img
             loading={detail ? "eager" : "lazy"}
             src={i.image}
             alt=""
-            onError={(e) => (e.target.hidden = true)}
+            onError={() => setBroken(i.image)}
           />
         ) : (
-          <ShoppingBasket />
+          <div className="missing-photo">
+            <CategoryIcon />
+            {i.group}
+          </div>
         )}
       </div>
       <div className="info">
