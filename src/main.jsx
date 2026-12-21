@@ -34,6 +34,7 @@ import { useShopping, ShoppingList, AddButton } from "./shopping";
 import { IngredientEditor, RecipeItems } from "./recipe-items";
 import { ingredientRows, blankRow, lineText } from "./ingredients";
 import { preparationSteps } from "./preparation";
+import { subscribeProfile } from "./profile";
 import { ListChecks } from "lucide-react";
 import { mergeDeals, rankDeals } from "./combined";
 import {
@@ -384,15 +385,22 @@ function App() {
     [],
   );
   const profileReady = !user || profileUid === user.uid;
+  const [profileError, setProfileError] = useState(null);
+  const [profileTry, tryProfile] = useState(0);
   useEffect(() => {
+    setProfileError(null);
     if (!user) {
       setProfileUid(null);
       return;
     }
     setProfileUid(null);
-    return watchProfile(
-      user.uid,
+    const timeout = setTimeout(() => setProfileUid(user.uid), 4500);
+    const stop = subscribeProfile(
+      user,
+      watchProfile,
       (profile) => {
+        clearTimeout(timeout);
+        setProfileError(null);
         const saved = profile?.postal;
         const nextPostal = saved || localStorage.postal || cities.Montréal;
         const savedStores = Array.isArray(profile?.stores)
@@ -416,14 +424,17 @@ function App() {
           );
         setProfileUid(user.uid);
       },
-      () => {
+      (code) => {
+        clearTimeout(timeout);
         setProfileUid(user.uid);
-        fail(
-          "Impossible de charger votre profil. Le code postal de cet appareil sera utilisé.",
-        );
+        setProfileError(code);
       },
     );
-  }, [user]);
+    return () => {
+      clearTimeout(timeout);
+      stop();
+    };
+  }, [user, profileTry]);
   useEffect(() => {
     if (user)
       return watch(user.uid, setRecipes, () =>
@@ -658,6 +669,13 @@ function App() {
         </div>
       </header>
       <main className="wrap">
+        {profileError && user && (
+          <p role="alert">
+            Profil non synchronisé ({profileError}). Le code postal de cet
+            appareil est utilisé.{" "}
+            <button onClick={() => tryProfile((n) => n + 1)}>Réessayer</button>
+          </p>
+        )}
         {!modal && warning}
         {tab === 0 && (
           <div className="hero">

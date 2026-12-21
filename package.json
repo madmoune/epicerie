@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "Rabais au Québec et carnet de recettes",
   "scripts": {
-    "test": "node --test tests/deals.test.js",
+    "test": "node --test tests/deals.test.js tests/profile.test.js",
     "dev": "vite",
     "build": "vite build --base=./"
   },

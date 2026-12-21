@@ -28,7 +28,11 @@ const profile = (uid) => doc(db, "users", uid);
 export const watchProfile = (uid, update, fail) =>
   onSnapshot(
     profile(uid),
-    (snap) => update(snap.exists() ? snap.data() : null),
+    { includeMetadataChanges: true },
+    (snap) => {
+      if (!snap.metadata.fromCache && !snap.metadata.hasPendingWrites)
+        update(snap.exists() ? snap.data() : null);
+    },
     fail,
   );
 export const saveProfile = (uid, fields) =>
