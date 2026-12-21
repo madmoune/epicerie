@@ -1,5 +1,42 @@
 import { test } from "node:test";
 import {
+  foodKey,
+  sameProduct,
+  suggestions,
+  rankedChoices,
+} from "../src/foods.js";
+test("un aliment accepte les références de plusieurs magasins sans doublon", () => {
+  const metro = {
+    title: "Chou-fleur",
+    store: "Metro",
+    productId: "x",
+    unit: "ch.",
+  };
+  const maxi = { ...metro, store: "Maxi" };
+  assert.equal(foodKey("Chou-fleur"), foodKey("chou fleur"));
+  assert.equal(sameProduct(metro, maxi), false);
+  assert.equal(sameProduct(metro, { ...metro, productId: "y" }), false);
+  const pizza = { title: "Pizza au chou-fleur", store: "IGA" };
+  assert.deepEqual(suggestions([pizza, metro, maxi, metro], "Chou-fleur"), [
+    metro,
+    maxi,
+    pizza,
+  ]);
+});
+test("la recette privilégie les produits disponibles, les épiceries favorites et les rabais", () => {
+  const first = {
+    link: { store: "Metro" },
+    quote: { price: { price: 5, discounted: false } },
+  };
+  const second = { link: { store: "IGA" }, quote: { flyer: { price: 3 } } };
+  const missing = { link: { store: "Maxi" }, quote: {} };
+  assert.equal(rankedChoices([first, second, missing], [])[0], second);
+  assert.equal(
+    rankedChoices([first, second, missing], ["Metro", "Maxi"])[0],
+    first,
+  );
+});
+import {
   listMatches,
   checkItem,
   canCheck,

@@ -93,7 +93,25 @@ try {
   await assertSucceeds(getDocs(collection(alice, "users/alice/shopping")));
   await assertSucceeds(setDoc(item(alice), { ...entry, checked: true }));
   await assertFails(setDoc(item(alice), { ...entry, quantity: 0 }));
+  const food = (db) => doc(db, "users/alice/foods/vegetable");
+  const vegetable = {
+    name: "Chou-fleur",
+    products: [],
+    updated: serverTimestamp(),
+  };
+  await assertSucceeds(setDoc(food(alice), vegetable));
+  await assertSucceeds(
+    setDoc(food(alice), {
+      ...vegetable,
+      products: [{ store: "IGA" }, { store: "Maxi" }],
+    }),
+  );
+  await assertSucceeds(getDocs(collection(alice, "users/alice/foods")));
+  await assertFails(setDoc(food(alice), { ...vegetable, name: "" }));
   for (const db of [user("bob"), env.unauthenticatedContext().firestore()]) {
+    await assertFails(getDoc(food(db)));
+    await assertFails(setDoc(food(db), vegetable));
+    await assertFails(deleteDoc(food(db)));
     await assertFails(getDoc(recipe(db)));
     await assertFails(getDocs(collection(db, path)));
     await assertFails(setDoc(recipe(db), fields));
@@ -106,6 +124,7 @@ try {
     await assertFails(deleteDoc(item(db)));
   }
   await assertSucceeds(deleteDoc(ref));
+  await assertSucceeds(deleteDoc(food(alice)));
   await assertSucceeds(deleteDoc(item(alice)));
   console.log("Confidentialité et opérations de recettes validées");
 } finally {

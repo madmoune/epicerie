@@ -36,6 +36,12 @@ import { ingredientRows, blankRow, lineText } from "./ingredients";
 import { preparationSteps } from "./preparation";
 import { subscribeProfile } from "./profile";
 import { ListChecks } from "lucide-react";
+import {
+  FoodProvider,
+  FoodEditor,
+  FromProduct,
+  FoodLibrary,
+} from "./foods.jsx";
 import { mergeDeals, rankDeals } from "./combined";
 import {
   auth,
@@ -71,7 +77,7 @@ const cities = {
 };
 const city = (p) =>
   Object.keys(cities).find((c) => cities[c] === p) || format(p);
-const tabs = ["Épicerie", "Mes recettes", "Favoris", "Ma liste"];
+const tabs = ["Épicerie", "Mes recettes", "Favoris", "Ma liste", "Aliments"];
 function Modal({ close, children }) {
   const ref = useRef();
   useEffect(() => {
@@ -628,8 +634,9 @@ function App() {
     </button>
   );
   const warning = error && <p role="alert">{error}</p>;
+  const editFood = (food) => show({ food });
   return (
-    <>
+    <FoodProvider uid={user?.uid}>
       <header>
         <div className="wrap bar">
           <button className="logo" onClick={() => navigate(0)}>
@@ -637,7 +644,7 @@ function App() {
             Épices &amp; Riz
           </button>
           <nav>
-            {[Tag, BookOpen, Heart, ListChecks].map((Icon, n) => (
+            {[Tag, BookOpen, Heart, ListChecks, Apple].map((Icon, n) => (
               <button
                 key={n}
                 aria-current={tab === n ? "page" : undefined}
@@ -720,7 +727,9 @@ function App() {
             </div>
           </div>
         )}
-        {tab === 3 ? (
+        {tab === 4 ? (
+          <FoodLibrary loginButton={loginButton} edit={editFood} />
+        ) : tab === 3 ? (
           <ShoppingList
             key={user?.uid || "guest"}
             shopping={shopping}
@@ -972,7 +981,16 @@ function App() {
         )}
       </main>
       {modal && (
-        <Modal close={close}>
+        <Modal key={modal.food ? "food" : "details"} close={close}>
+          {modal.food && (
+            <FoodEditor
+              food={modal.food}
+              postal={postal}
+              stores={selectedStores}
+              close={close}
+              recipes={recipes}
+            />
+          )}
           {modal.place && (
             <>
               <h2>Votre secteur</h2>
@@ -1025,6 +1043,7 @@ function App() {
           {i && (
             <>
               <Product item={i} detail />
+              <FromProduct item={i} edit={editFood} loginButton={loginButton} />
               <AddButton
                 shopping={shopping}
                 product={i}
@@ -1115,7 +1134,7 @@ function App() {
           {warning}
         </Modal>
       )}
-    </>
+    </FoodProvider>
   );
 }
 function Meta({ r }) {

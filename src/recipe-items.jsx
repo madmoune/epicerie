@@ -19,6 +19,8 @@ import {
   searchIngredient,
 } from "./ingredients";
 import { linkIngredient } from "./cloud";
+import { useFoods } from "./foods.jsx";
+import { rankedChoices, foodKey } from "./foods.js";
 
 const money = (n) => n.toFixed(2).replace(".", ",") + " $";
 const date = (s) =>
@@ -136,6 +138,10 @@ function Picker({ row, postal, stores, choose, cancel }) {
 }
 
 function LinkControls({ row, postal, stores, change }) {
+  const { foods, ready, save, failed } = useFoods();
+  const food = foods.find((f) => f.id === row.link?.foodId);
+  const name = ingredientQuery(row.name);
+  const existing = foods.find((f) => foodKey(f.name) === foodKey(name));
   const [open, toggle] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(false);
@@ -154,6 +160,67 @@ function LinkControls({ row, postal, stores, change }) {
   }
   return (
     <>
+      <div className="food-target">
+        {failed ? (
+          <small>Répertoire indisponible</small>
+        ) : (
+          <select
+            aria-label={"Aliment pour " + (row.name || "cet ingrédient")}
+            disabled={!ready || saving}
+            value={food?.id || ""}
+            onChange={(e) => {
+              if (e.target.value) choose({ foodId: e.target.value });
+            }}
+          >
+            <option value="" disabled hidden>
+              {!ready
+                ? "Chargement…"
+                : row.link?.foodId && !food
+                  ? "Aliment indisponible"
+                  : "Lier un aliment…"}
+            </option>
+            {foods.map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.name} ({f.products.length})
+              </option>
+            ))}
+          </select>
+        )}
+        {food && (
+          <small>
+            {food.products.length
+              ? [...new Set(food.products.map((p) => p.store))].join(" · ")
+              : "Aucun produit lié pour le moment."}
+          </small>
+        )}
+        {ready && !row.link?.foodId && name && (
+          <button
+            type="button"
+            disabled={saving}
+            onClick={async () => {
+              if (existing) return choose({ foodId: existing.id });
+              setSaving(true);
+              setError(false);
+              try {
+                const foodId = await save(
+                  null,
+                  name,
+                  row.link ? [row.link] : [],
+                );
+                await change({ foodId });
+                toggle(false);
+              } catch {
+                setError(true);
+              } finally {
+                setSaving(false);
+              }
+            }}
+          >
+            {existing ? "Lier" : "Créer et lier"} « {existing?.name || name} »
+            {row.link && !existing ? " avec ce produit" : ""}
+          </button>
+        )}
+      </div>
       <div className="link-actions">
         <button
           type="button"
@@ -161,7 +228,11 @@ function LinkControls({ row, postal, stores, change }) {
           onClick={() => toggle(!open)}
         >
           <Link2 />
-          {row.link ? "Changer le produit" : "Lier un produit"}
+          {row.link?.foodId
+            ? "Remplacer par un produit"
+            : row.link
+              ? "Changer le produit"
+              : "Lier un produit"}
         </button>
         {row.link && (
           <button type="button" disabled={saving} onClick={() => choose(null)}>
@@ -193,6 +264,7 @@ function LinkControls({ row, postal, stores, change }) {
 }
 
 export function IngredientEditor({ rows, setRows, postal, stores }) {
+  const { foods } = useFoods();
   function append() {
     setRows([...rows, blankRow()]);
     requestAnimationFrame(() =>
@@ -262,7 +334,7 @@ export function IngredientEditor({ rows, setRows, postal, stores }) {
               </button>
             )}
           </div>
-          {r.link && (
+          {r.link && !r.link.foodId && (
             <small>
               {[r.link.title, r.link.unit, r.link.store]
                 .filter(Boolean)
@@ -273,7 +345,14 @@ export function IngredientEditor({ rows, setRows, postal, stores }) {
             row={r}
             postal={postal}
             stores={stores}
-            change={(link) => change(r.id, { link })}
+            change={(link) =>
+              change(r.id, {
+                link,
+                ...(link?.foodId && !r.name.trim()
+                  ? { name: foods.find((f) => f.id === link.foodId).name }
+                  : {}),
+              })
+            }
           />
         </div>
       ))}
@@ -286,13 +365,32 @@ export function IngredientEditor({ rows, setRows, postal, stores }) {
 }
 
 export function RecipeItems({ recipe, postal, stores, shopping, openList }) {
-  const rows = ingredientRows(recipe);
+  const { foods, ready, failed } = useFoods();
+  const [selections, select] = useState({});
+  const rows = ingredientRows(recipe).map((row) => {
+    const food = foods.find((f) => f.id === row.link?.foodId);
+    const links = row.link?.foodId
+      ? food?.products || []
+      : row.link
+        ? [row.link]
+        : [];
+    return {
+      ...row,
+      food,
+      choices: links.map((link) => ({
+        link,
+        key: JSON.stringify([row.id, link]),
+      })),
+    };
+  });
   const [quotes, setQuotes] = useState({});
   const [revision, retry] = useState(0);
-  const signature = JSON.stringify(rows.map((r) => [r.id, r.link]));
+  const signature = JSON.stringify(
+    rows.flatMap((r) => r.choices.map((c) => c.key)),
+  );
   useEffect(() => {
     const controller = new AbortController();
-    const jobs = rows.filter((r) => r.link);
+    const jobs = rows.flatMap((r) => r.choices);
     setQuotes({});
     async function worker() {
       while (jobs.length && !controller.signal.aborted) {
@@ -300,10 +398,10 @@ export function RecipeItems({ recipe, postal, stores, shopping, openList }) {
         try {
           const result = await refreshLink(row.link, postal, controller.signal);
           if (!controller.signal.aborted)
-            setQuotes((prev) => ({ ...prev, [row.id]: result }));
+            setQuotes((prev) => ({ ...prev, [row.key]: result }));
         } catch {
           if (!controller.signal.aborted)
-            setQuotes((prev) => ({ ...prev, [row.id]: { failed: true } }));
+            setQuotes((prev) => ({ ...prev, [row.key]: { failed: true } }));
         }
       }
     }
@@ -312,18 +410,34 @@ export function RecipeItems({ recipe, postal, stores, shopping, openList }) {
     worker();
     return () => controller.abort();
   }, [signature, postal, revision]);
-  const products = rows.map((row) => {
-    const q = quotes[row.id];
-    return row.link
+  const resolved = rows.map((row) => {
+    const choices = rankedChoices(
+      row.choices.map((c) => ({ ...c, quote: quotes[c.key] })),
+      stores,
+    );
+    const selected =
+      choices.find((c) => c.key === selections[row.id]) || choices[0];
+    return {
+      ...row,
+      choices,
+      selected,
+      loading:
+        (!ready && !failed && !!row.link?.foodId) ||
+        choices.some((c) => !c.quote),
+    };
+  });
+  const products = resolved.map((row) => {
+    const q = row.selected?.quote;
+    return row.selected
       ? {
-          ...row.link,
+          ...row.selected.link,
           note: lineText(row),
           price: q?.flyer?.price ?? q?.price?.price ?? null,
         }
       : { title: lineText(row) };
   });
   const missing = products.filter((p) => !shopping.has(p));
-  const pending = rows.some((r) => r.link && !quotes[r.id]);
+  const pending = resolved.some((r) => r.loading);
   function addMissing() {
     const seen = new Set();
     for (const p of missing) {
@@ -336,7 +450,7 @@ export function RecipeItems({ recipe, postal, stores, shopping, openList }) {
     <div className="ingredients">
       <div className="row">
         <h3>Ingrédients</h3>
-        {rows.some((r) => r.link) && (
+        {rows.some((r) => r.choices.length) && (
           <button
             type="button"
             disabled={pending}
@@ -347,21 +461,57 @@ export function RecipeItems({ recipe, postal, stores, shopping, openList }) {
           </button>
         )}
       </div>
-      {rows.map((row, index) => {
-        const link = row.link,
-          q = link && quotes[row.id],
+      {resolved.map((row, index) => {
+        const link = row.selected?.link,
+          q = row.selected?.quote,
           price = q?.price,
           flyer = q?.flyer;
         const added = shopping.has(products[index]);
-        const alternatives = q?.prices?.filter(
-          (p) =>
-            p.store !== link.store &&
-            p.discounted &&
-            (!stores.length || stores.includes(p.store)),
-        );
+        const alternatives =
+          !row.food &&
+          q?.prices?.filter(
+            (p) =>
+              p.store !== link.store &&
+              p.discounted &&
+              (!stores.length || stores.includes(p.store)),
+          );
         return (
           <div className="ingredient" key={row.id}>
             <b>{lineText(row)}</b>
+            {row.food && row.choices.length > 0 && (
+              <div className="food-options">
+                <small>
+                  {row.food.name} · Choisis un produit pour la liste
+                </small>
+                {row.choices.map((c) => {
+                  const price = c.quote?.flyer || c.quote?.price;
+                  const discount = c.quote?.flyer || price?.discounted;
+                  return (
+                    <button
+                      type="button"
+                      key={c.key}
+                      aria-pressed={c.key === row.selected.key}
+                      onClick={() =>
+                        select((prev) => ({ ...prev, [row.id]: c.key }))
+                      }
+                    >
+                      <span>
+                        {c.link.store} · {c.link.title}
+                        <small>{c.link.unit}</small>
+                      </span>
+                      <span>
+                        {price
+                          ? money(price.price)
+                          : c.quote
+                            ? "Prix inconnu"
+                            : "…"}
+                        {discount && <small>En rabais</small>}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             {link && (
               <>
                 <small>
@@ -408,11 +558,12 @@ export function RecipeItems({ recipe, postal, stores, shopping, openList }) {
                       : "Aucun prix récent trouvé"}
                   </small>
                 )}
-                {alternatives?.map((p) => (
-                  <small key={p.store}>
-                    En rabais chez {p.store} · {money(p.price)} {p.size}
-                  </small>
-                ))}
+                {alternatives &&
+                  alternatives.map((p) => (
+                    <small key={p.store}>
+                      En rabais chez {p.store} · {money(p.price)} {p.size}
+                    </small>
+                  ))}
               </>
             )}
             <LinkControls
@@ -426,7 +577,7 @@ export function RecipeItems({ recipe, postal, stores, shopping, openList }) {
             <button
               type="button"
               className="item-add"
-              disabled={!shopping.ready || (link && !q)}
+              disabled={!shopping.ready || row.loading}
               onClick={() =>
                 added ? openList() : shopping.add(products[index])
               }

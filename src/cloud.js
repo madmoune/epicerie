@@ -74,3 +74,22 @@ export const watchList = (uid, update, fail) =>
 export const writeItem = (uid, { id, ...fields }) =>
   setDoc(doc(shopping(uid), id), fields);
 export const deleteItem = (uid, id) => deleteDoc(doc(shopping(uid), id));
+
+const foods = (uid) => collection(db, "users", uid, "foods");
+export const watchFoods = (uid, update, fail) =>
+  onSnapshot(
+    foods(uid),
+    (snap) =>
+      update(
+        snap.docs
+          .map((d) => ({ ...d.data(), id: d.id }))
+          .sort((a, b) => a.name.localeCompare(b.name, "fr")),
+      ),
+    fail,
+  );
+export async function saveFood(uid, id, name, products) {
+  const ref = id ? doc(foods(uid), id) : doc(foods(uid));
+  await setDoc(ref, { name, products, updated: serverTimestamp() });
+  return ref.id;
+}
+export const deleteFood = (uid, id) => deleteDoc(doc(foods(uid), id));

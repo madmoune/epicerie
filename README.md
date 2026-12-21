@@ -24,6 +24,12 @@ L’accueil effectue des recherches sur une sélection de produits courants. Une
 
 Le tri repose sur le pourcentage arrondi de réduction entre le prix de référence et le prix annoncé. Les offres expirées, sans prix comparable, avec préfixe de prix ou avec certaines incohérences de poids sont écartées. Par prudence, les réductions de plus de 60 % au 100 g ou à la livre sont masquées. Les catégories sont estimées par mots-clés. La couverture est partielle. Vérifier les formats, les conditions de fidélité et la disponibilité dans la circulaire.
 
+## Mes aliments
+
+L’onglet Aliments permet de créer un aliment générique et de choisir plusieurs références dans les suggestions de Flipp et d’épiceries.ca. Seuls les produits sélectionnés sont enregistrés. Une fiche produit permet aussi de créer un aliment ou de compléter un aliment existant. Chaque compte a son propre répertoire Firestore sous `users/{uid}/foods/{id}`.
+
+Une recette peut référencer cet identifiant au lieu d’un produit précis. Les changements du répertoire s’appliquent alors aux recettes liées. À l’ouverture, la sélection privilégie les produits ayant un prix récent, puis les épiceries du profil et les rabais. Les formats pouvant différer, on peut changer le produit choisi avant de l’ajouter à la liste. Un aliment sans produit y est ajouté en texte libre. Les anciens liens directs restent utilisables.
+
 ## Recettes
 
 Chaque ingrédient possède une quantité, un nom et un lien facultatif vers un produit. Les anciennes recettes restent lisibles ligne par ligne. Le bouton « Lier un produit » prépare une recherche modifiable. Le terme choisi est fourni à Flipp et à épiceries.ca, et le code postal seulement à Flipp. La recherche tient compte des épiceries du profil.
