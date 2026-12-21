@@ -1,0 +1,143 @@
+export const groups = {
+  "Fruits et légumes": [
+    "fraises",
+    "brocoli",
+    "avocats",
+    "pommes",
+    "oranges",
+    "raisins",
+    "tomates",
+    "pommes de terre",
+  ],
+  "Viandes et poissons": ["poulet", "boeuf", "porc", "saumon"],
+  "Produits laitiers": ["fromage", "beurre", "yogourt", "lait"],
+  Boulangerie: ["pain", "croissants"],
+  "Garde-manger": ["pâtes", "riz", "café", "huile"],
+  Surgelés: ["surgelés", "crème glacée"],
+};
+export const normalize = (s) =>
+  s.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replaceAll("œ", "oe");
+export function category(name) {
+  const s = normalize(name);
+  const keys = Object.keys(groups);
+  if (/surgel|congel|creme glace/.test(s)) return keys[5];
+  if (
+    /jus|sauce|huile|cafe|beurre d.arach|pates alimentaires|cereales|biscuit|chocolat|chips|conserve|\briz\b/.test(
+      s,
+    )
+  )
+    return keys[4];
+  if (
+    /poulet|porc|boeuf|veau|viande|dinde|poisson|saumon|thon|crevette|jambon|bacon|saucisse|agneau/.test(
+      s,
+    )
+  )
+    return keys[1];
+  if (/fromage|yogourt|lait\b|beurre|creme|cheddar|mozzarella|brie\b/.test(s))
+    return keys[2];
+  if (/pain|croissant|bagel|gateau|muffin|brioche/.test(s)) return keys[3];
+  if (
+    /fruit|legume|fraise|brocoli|avocat|pomme|orange|raisin|tomate|patate|bleuet|clementine|salade|poivron|citron|oignon|carotte|concombre|laitue|banane|poire|framboise/.test(
+      s,
+    )
+  )
+    return keys[0];
+  return keys[4];
+}
+export function offers(rows, now = Date.now()) {
+  const seen = new Set(),
+    result = [];
+  for (const r of rows) {
+    const {
+      name,
+      merchant_name: store,
+      current_price: price,
+      original_price: old,
+      valid_to: end,
+      valid_from: start,
+    } = r;
+    if (
+      !name ||
+      !store ||
+      !(price > 0 && old > price) ||
+      !(Date.parse(start) <= now && now < Date.parse(end))
+    )
+      continue;
+    if (
+      (r._L1 && r._L1 !== "Food, Beverages & Tobacco") ||
+      /tobacco/i.test(r._L2)
+    )
+      continue;
+    const raw = name.split("|")[0].trim();
+    if (!raw) continue;
+    const title =
+      raw[0].toUpperCase() +
+      (raw === raw.toUpperCase() ? raw.slice(1).toLowerCase() : raw.slice(1));
+    const unit = r.post_price_text || "",
+      prefix = r.pre_price_text || "";
+    // Avoid mixed 100 g/kg or lb/kg comparisons and ambiguous bundle prices.
+    if (
+      prefix ||
+      /\d\s*\/|unité/i.test(unit) ||
+      (/100\s*g|lb|livre/i.test(unit) && price / old < 0.4)
+    )
+      continue;
+    const key = [store, normalize(title), price, unit, prefix].join("|");
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push({
+      id: r.flyer_item_id,
+      flyer: r.flyer_id,
+      title,
+      store,
+      price,
+      old,
+      end,
+      unit,
+      prefix,
+      image: r.clean_image_url || r.clipping_image_url,
+      group: category(title),
+      discount: Math.round(100 * (1 - price / old)),
+    });
+  }
+  return result.sort((a, b) => b.discount - a.discount || a.price - b.price);
+}
+const cache = new Map();
+export async function loadDeals(postal, query, signal) {
+  const terms = query ? [query] : Object.values(groups).flat();
+  let errors = 0;
+  const rows = [];
+  let index = 0;
+  async function worker() {
+    while (index < terms.length) {
+      signal.throwIfAborted();
+      const q = terms[index++];
+      const params = new URLSearchParams({
+        locale: "fr-ca",
+        postal_code: postal,
+        q,
+      }).toString();
+      let data = cache.get(params);
+      try {
+        if (!data || Date.now() - data.time > 900000) {
+          const res = await fetch(
+            "https://backflipp.wishabi.com/flipp/items/search?" + params,
+            { signal: AbortSignal.any([signal, AbortSignal.timeout(9000)]) },
+          );
+          if (!res.ok) throw Error();
+          const { items } = await res.json();
+          if (!Array.isArray(items)) throw Error();
+          data = { items, time: Date.now() };
+          if (cache.size >= 80) cache.delete(cache.keys().next().value);
+          cache.set(params, data);
+        }
+        rows.push(...data.items);
+      } catch {
+        errors++;
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: 5 }, worker));
+  return { items: offers(rows), errors };
+}
+

@@ -1,0 +1,23 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid}/recipes/{id} {
+      function owner() {
+        return request.auth != null && request.auth.uid == uid
+          && request.auth.token.firebase.sign_in_provider == 'google.com'
+          && request.auth.token.email_verified == true;
+      }
+      function valid(r) {
+        return r.keys().hasOnly(['title','ingredients','steps','time','servings','updated'])
+          && r.title is string && r.title.size() > 0 && r.title.size() <= 120
+          && r.ingredients is string && r.ingredients.size() <= 10000
+          && r.steps is string && r.steps.size() <= 30000
+          && r.time is string && r.time.size() <= 30
+          && r.servings is string && r.servings.size() <= 30
+          && r.updated == request.time;
+      }
+      allow read, delete: if owner();
+      allow create, update: if owner() && valid(request.resource.data);
+    }
+  }
+}
