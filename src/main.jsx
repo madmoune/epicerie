@@ -29,6 +29,7 @@ import {
   LogOut,
 } from "lucide-react";
 import { groups, loadDeals, normalize } from "./deals";
+import { onlineDeals, comparePrices } from "./epiceries";
 import { auth, login, logout, watch, save, remove } from "./cloud";
 import "@fontsource-variable/dm-sans";
 import "@fontsource-variable/fraunces";
@@ -95,11 +96,67 @@ function Filter({ icon: Icon, value, options, set, label }) {
     </label>
   );
 }
+const keepFavorite = (f) => f.productId || Date.parse(f.end) > Date.now();
+function Comparison({ id }) {
+  const [prices, setPrices] = useState(null);
+  useEffect(() => {
+    const c = new AbortController();
+    comparePrices(id, c.signal)
+      .then((p) => {
+        if (!c.signal.aborted) setPrices(p);
+      })
+      .catch(() => {
+        if (!c.signal.aborted) setPrices([]);
+      });
+    return () => c.abort();
+  }, [id]);
+  return (
+    <>
+      <h3>Prix relevés par épiceries.ca</h3>
+      {!prices ? (
+        <p>Chargement des prix…</p>
+      ) : !prices.length ? (
+        <p>Comparaison indisponible pour le moment.</p>
+      ) : (
+        prices.map((p) => (
+          <div className="comparison" key={p.store}>
+            <span>
+              {p.store} · {p.size} · {date(p.date)}
+            </span>
+            <b>
+              {money(p.price)}
+              {Number.isFinite(p.unitPrice?.value) && (
+                <small>
+                  {" "}
+                  · {money(p.unitPrice.value)}/{p.unitPrice.unit}
+                </small>
+              )}
+            </b>
+          </div>
+        ))
+      )}
+      <p>
+        Relevés des 14 derniers jours au Québec. Vérifiez le format et le prix
+        de votre succursale.
+      </p>
+      <a
+        className="primary"
+        target="_blank"
+        rel="noreferrer"
+        href={"https://epiceries.ca/view?i=" + encodeURIComponent(id)}
+      >
+        Voir l’historique sur épiceries.ca <ExternalLink />
+      </a>
+    </>
+  );
+}
 function Product({ item: i, detail = false }) {
   return (
     <>
       <div className="photo">
-        <span className="badge">−{i.discount} %</span>
+        <span className="badge">
+          {i.productId ? "En rabais" : "−" + i.discount + " %"}
+        </span>
         {i.image ? (
           <img
             loading={detail ? "eager" : "lazy"}
@@ -122,11 +179,13 @@ function Product({ item: i, detail = false }) {
             {i.prefix}
             {money(i.price)}
           </strong>
-          <del>{money(i.old)}</del> <small>{i.unit}</small>
+          {i.old && <del>{money(i.old)}</del>} <small>{i.unit}</small>
         </div>
         <div className="expiry">
           <CalendarDays />
-          Jusqu’au {date(i.end)}
+          {i.productId
+            ? "épiceries.ca · Mis à jour le " + date(i.updated)
+            : "Jusqu’au " + date(i.end)}
         </div>
       </div>
     </>
@@ -199,6 +258,9 @@ function RecipeForm({ recipe: r, submit, busy }) {
   );
 }
 function App() {
+  const [online, setOnline] = useState(false);
+  const [pending, setPending] = useState(false);
+  const activeRequest = useRef(null);
   const [tab, page] = useState(0),
     [modal, show] = useState(null),
     [user, setUser] = useState(null),
@@ -235,10 +297,19 @@ function App() {
   }, [user]);
   useEffect(() => {
     if (tab !== 0) return;
-    const controller = new AbortController();
     const refresh = () => {
+      activeRequest.current?.abort();
+      const controller = (activeRequest.current = new AbortController());
+      setPending(false);
       setData(null);
-      loadDeals(postal, query, controller.signal)
+      if (online && query.length === 1) {
+        setData({ items: [], errors: 0 });
+        return;
+      }
+      (online
+        ? onlineDeals(query, controller.signal)
+        : loadDeals(postal, query, controller.signal)
+      )
         .then((d) => {
           if (!controller.signal.aborted) setData(d);
         })
@@ -250,9 +321,28 @@ function App() {
     const timer = setInterval(refresh, 900000);
     return () => {
       clearInterval(timer);
-      controller.abort();
+      activeRequest.current?.abort();
     };
-  }, [postal, query, reload, tab]);
+  }, [postal, query, reload, tab, online]);
+  async function nextOffers() {
+    const { signal } = activeRequest.current;
+    setPending(true);
+    try {
+      const page = await onlineDeals(query, signal, data.offset, data.next);
+      if (signal.aborted) return;
+      const unique = new Map(
+        [...data.items, ...page.items].map((item) => [item.id, item]),
+      );
+      setData({
+        ...page,
+        items: [...unique.values()],
+        errors: data.errors + page.errors,
+      });
+      more(limit + 24);
+    } finally {
+      if (!signal.aborted) setPending(false);
+    }
+  }
   const close = () => {
     if (!busy) {
       show(null);
@@ -298,7 +388,7 @@ function App() {
       ...favorites,
       [postal]: fav.some((f) => f.id === i.id)
         ? fav.filter((f) => f.id !== i.id)
-        : [i, ...fav].filter((f) => Date.parse(f.end) > Date.now()),
+        : [i, ...fav].filter(keepFavorite),
     };
     try {
       localStorage.favs = JSON.stringify(updated);
@@ -307,10 +397,7 @@ function App() {
       fail("Stockage local plein. Retirez quelques favoris.");
     }
   }
-  const items =
-    tab === 2
-      ? fav.filter((f) => Date.parse(f.end) > Date.now())
-      : data?.items || [];
+  const items = tab === 2 ? fav.filter(keepFavorite) : data?.items || [];
   const stores = [
     "Toutes les épiceries",
     ...new Set(
@@ -322,12 +409,19 @@ function App() {
       (group === "Tout" || group === i.group) &&
       (store === stores[0] || store === i.store),
   );
+  const sorts =
+    online && tab === 0
+      ? ["Sélection", "Prix croissant", "Plus récents"]
+      : ["Plus gros rabais", "Prix croissant", "Fin imminente"];
+  const currentSort = sorts.includes(sort) ? sort : sorts[0];
   list.sort((a, b) =>
-    sort === "Prix croissant"
+    currentSort === "Prix croissant"
       ? a.price - b.price
-      : sort === "Fin imminente"
-        ? Date.parse(a.end) - Date.parse(b.end)
-        : b.discount - a.discount,
+      : currentSort === "Fin imminente"
+        ? (Date.parse(a.end) || Infinity) - (Date.parse(b.end) || Infinity)
+        : currentSort === "Plus récents"
+          ? Date.parse(b.updated) - Date.parse(a.updated)
+          : (b.discount ?? -1) - (a.discount ?? -1),
   );
   const i = modal?.item,
     r = modal?.recipe;
@@ -385,7 +479,11 @@ function App() {
             <img src="./panier.png" alt="" />
             <div>
               <h1>Les rabais de la semaine</h1>
-              <p>Comparez les spéciaux des épiceries près de chez vous.</p>
+              <p>
+                {online
+                  ? "Comparez les prix en ligne de six épiceries au Québec."
+                  : "Comparez les spéciaux des épiceries près de chez vous."}
+              </p>
               <form
                 className="search"
                 onSubmit={(e) => {
@@ -481,10 +579,35 @@ function App() {
               <>
                 <h1>Mes favoris</h1>
                 <p>
-                  Rabais encore valides, enregistrés sur cet appareil pour{" "}
-                  {format(postal)}.
+                  Sélection enregistrée sur cet appareil pour {format(postal)}.
+                  Les prix d’épiceries.ca sont ceux sauvegardés à l’ajout.
+                  Ouvrez la fiche pour les actualiser.
                 </p>
               </>
+            )}
+            {tab === 0 && (
+              <div
+                className="sources"
+                role="group"
+                aria-label="Source des rabais"
+              >
+                {[
+                  "Flipp · Circulaires locales",
+                  "épiceries.ca · Prix en ligne",
+                ].map((label, n) => (
+                  <button
+                    key={label}
+                    aria-pressed={online === Boolean(n)}
+                    onClick={() => {
+                      setOnline(Boolean(n));
+                      reset();
+                      order(n ? "Sélection" : "Plus gros rabais");
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
             )}
             <div className="categories">
               {categories.map((c, k) => {
@@ -510,7 +633,9 @@ function App() {
                   ? "Favoris"
                   : query
                     ? "« " + query + " »"
-                    : "Meilleurs rabais"}
+                    : online
+                      ? "Rabais en ligne"
+                      : "Meilleurs rabais"}
                 {(tab === 2 || data) && <sup>{list.length}</sup>}
               </h2>
               <div className="filters">
@@ -527,16 +652,18 @@ function App() {
                 <Filter
                   label="Trier"
                   icon={ArrowDownUp}
-                  options={[
-                    "Plus gros rabais",
-                    "Prix croissant",
-                    "Fin imminente",
-                  ]}
-                  value={sort}
+                  options={sorts}
+                  value={currentSort}
                   set={order}
                 />
               </div>
             </div>
+            {tab === 0 && online && (
+              <p className="source-note">
+                Prix au Québec, sans filtre par code postal. Le tri et les
+                filtres s’appliquent aux produits chargés.
+              </p>
+            )}
             {tab === 0 && !!data?.errors && (
               <p>
                 Certains résultats sont indisponibles.{" "}
@@ -555,7 +682,11 @@ function App() {
                 <h2>
                   {tab === 2 && !items.length
                     ? "Aucun favori actif"
-                    : "Aucun rabais trouvé"}
+                    : online && tab === 0 && query.length === 1
+                      ? "Entrez au moins deux caractères"
+                      : data?.next?.length && tab === 0
+                        ? "Aucun résultat dans la sélection chargée"
+                        : "Aucun rabais trouvé"}
                 </h2>
                 <button className="primary" onClick={() => navigate(0)}>
                   Voir tous les rabais
@@ -593,11 +724,24 @@ function App() {
                 Voir plus de rabais
               </button>
             )}
+            {tab === 0 &&
+              online &&
+              data?.next?.length > 0 &&
+              list.length <= limit && (
+                <button
+                  className="primary more"
+                  disabled={pending}
+                  onClick={nextOffers}
+                >
+                  {pending ? "Chargement…" : "Charger plus de produits"}
+                </button>
+              )}
             <footer>
               Source des prix et images ·{" "}
-              <a href="https://flipp.com/fr-ca">Flipp</a> · Sélection de
-              circulaires pour {format(postal)}. Vérifiez les formats et
-              conditions en magasin.
+              <a href="https://flipp.com/fr-ca">Flipp</a> (circulaires pour{" "}
+              {format(postal)}) et{" "}
+              <a href="https://epiceries.ca/">épiceries.ca</a> (prix en ligne au
+              Québec). Vérifiez les formats et conditions en magasin.
             </footer>
           </>
         )}
@@ -655,25 +799,31 @@ function App() {
           {i && (
             <>
               <Product item={i} detail />
-              <p>
-                Économie annoncée de {money(i.old - i.price)}. Vérifiez les
-                conditions et le format dans la circulaire.
-              </p>
-              <a
-                className="primary"
-                target="_blank"
-                rel="noreferrer"
-                href={
-                  "https://flipp.com/fr-ca/flyer/" +
-                  i.flyer +
-                  "?postal_code=" +
-                  postal +
-                  "&item_id=" +
-                  i.id
-                }
-              >
-                Voir la circulaire <ExternalLink />
-              </a>
+              {i.productId ? (
+                <Comparison id={i.productId} />
+              ) : (
+                <>
+                  <p>
+                    Économie annoncée de {money(i.old - i.price)}. Vérifiez les
+                    conditions et le format dans la circulaire.
+                  </p>
+                  <a
+                    className="primary"
+                    target="_blank"
+                    rel="noreferrer"
+                    href={
+                      "https://flipp.com/fr-ca/flyer/" +
+                      i.flyer +
+                      "?postal_code=" +
+                      postal +
+                      "&item_id=" +
+                      i.id
+                    }
+                  >
+                    Voir la circulaire <ExternalLink />
+                  </a>
+                </>
+              )}
             </>
           )}
           {r &&

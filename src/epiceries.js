@@ -1,0 +1,112 @@
+import { category } from "./deals.js";
+
+const stores = {
+  maxi: "Maxi",
+  iga: "IGA",
+  superc: "Super C",
+  metro: "Metro",
+  provigo: "Provigo",
+  walmart: "Walmart",
+};
+const cache = new Map();
+async function request(params, signal) {
+  const key = new URLSearchParams(params).toString();
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.time < 900000) return hit.data;
+  const response = await fetch("https://epiceries.ca/api?" + key, {
+    signal: AbortSignal.any([signal, AbortSignal.timeout(9000)]),
+  });
+  if (!response.ok) throw Error();
+  const { ok, data } = await response.json();
+  if (!ok || !data) throw Error();
+  if (cache.size >= 100) cache.delete(cache.keys().next().value);
+  cache.set(key, { data, time: Date.now() });
+  return data;
+}
+
+const recent = (value, now) => Date.parse(value) >= now - 14 * 86400000;
+export function onlineOffer(p, now = Date.now()) {
+  if (
+    !p.id ||
+    !p.name ||
+    !p.discounted ||
+    !Object.hasOwn(stores, p.store) ||
+    !Number.isFinite(p.price) ||
+    p.price <= 0 ||
+    !recent(p.updated, now)
+  )
+    return null;
+  const title = [
+    p.name,
+    p.brand && !p.name.toLowerCase().includes(p.brand.toLowerCase())
+      ? p.brand
+      : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return {
+    id: "ep:" + p.id,
+    productId: p.id,
+    title,
+    store: stores[p.store],
+    price: p.price,
+    unit: p.size,
+    updated: p.updated,
+    group: category(title),
+    image: p.image?.startsWith("https://") ? p.image : null,
+  };
+}
+
+export async function onlineDeals(
+  q,
+  signal,
+  offset = 0,
+  chains = Object.keys(stores),
+) {
+  const pages = await Promise.allSettled(
+    chains.map(async (store) => {
+      const data = await request(
+        {
+          endpoint: "search",
+          discounted: true,
+          store,
+          limit: 24,
+          offset,
+          ...(q ? { q } : {}),
+        },
+        signal,
+      );
+      if (!Array.isArray(data.results)) throw Error();
+      return data;
+    }),
+  );
+  signal.throwIfAborted();
+  const next = chains.filter((_, idx) => pages[idx].value?.hasMore);
+  const items = new Map();
+  for (let j = 0; j < 24; j++)
+    for (const page of pages) {
+      const row = page.value?.results[j];
+      const offer = row && onlineOffer(row);
+      if (offer) items.set(offer.id, offer);
+    }
+  return {
+    items: [...items.values()],
+    errors: pages.filter((p) => p.status === "rejected").length,
+    next,
+    offset: offset + 24,
+  };
+}
+
+export async function comparePrices(id, signal) {
+  const data = await request({ endpoint: "product", id }, signal);
+  return data.prices
+    .filter(
+      (p) =>
+        Object.hasOwn(stores, p.store) &&
+        recent(p.date, Date.now()) &&
+        Number.isFinite(p.price) &&
+        p.price > 0,
+    )
+    .map((p) => ({ ...p, store: stores[p.store] }))
+    .sort((a, b) => a.price - b.price);
+}

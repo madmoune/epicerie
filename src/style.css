@@ -261,6 +261,53 @@ sup {
   padding: 4px 10px;
   border-radius: 20px;
 }
+.sources {
+  display: flex;
+  width: fit-content;
+  border-radius: 16px;
+  padding: 4px;
+  background: #e7eee4;
+  margin-top: 20px;
+}
+.sources button {
+  padding: 10px 16px;
+  border-radius: 12px;
+  flex: 1 1 auto;
+}
+.sources [aria-pressed="true"] {
+  background: white;
+  box-shadow: 0 1px 4px #19342121;
+  color: var(--green);
+}
+.sources + .categories {
+  margin-top: 16px;
+  margin-bottom: 24px;
+}
+.source-note {
+  font-size: 14px;
+  margin: -4px 0 18px;
+}
+.comparison {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+.comparison b {
+  text-align: right;
+}
+@media (max-width: 580px) {
+  .sources button {
+    font-size: 13px;
+    padding: 9px 7px;
+    flex: 1;
+  }
+  .sources {
+    width: 100%;
+  }
+}
 .toolbar {
   gap: 15px;
   margin: 0 0 19px;

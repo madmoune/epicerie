@@ -4,6 +4,8 @@ Application en français pour trouver les spéciaux d’épicerie au Québec et 
 
 ## Rabais
 
+Le sélecteur conserve la recherche entre Flipp et [épiceries.ca](https://epiceries.ca/developers). Ce dernier service reçoit le terme recherché et le filtre de magasin, sans code postal. La vue en ligne demande jusqu’à 24 produits en rabais par enseigne et par page, selon le magasin le moins cher. La fiche charge les prix disponibles pour le même identifiant de produit. Les dates affichées sont les mises à jour des données. L’API de recherche ne fournit ni prix régulier ni date d’expiration. Les favoris en ligne conservent donc le prix enregistré jusqu’au retrait manuel.
+
 Montréal est le secteur initial. On peut choisir une autre ville ou saisir un code postal du Québec. Le navigateur transmet le code postal et les mots recherchés à Flipp. Le secteur et les favoris restent dans le stockage local du navigateur, partagé entre les utilisateurs de ce navigateur.
 
 L’accueil effectue des recherches sur une sélection de produits courants. Une recherche manuelle interroge directement Flipp. Les résultats sont conservés en mémoire 15 minutes. La source publique non officielle peut changer ou être indisponible. Les images et les prix proviennent des circulaires des détaillants diffusées par Flipp.

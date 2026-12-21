@@ -1,6 +1,33 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { offers } from "../src/deals.js";
+import { onlineOffer } from "../src/epiceries.js";
+test("épiceries.ca distingue le prix relevé d’un prix régulier et d’une échéance", () => {
+  const p = {
+    id: "ab",
+    name: "Saumon",
+    price: 5.97,
+    discounted: true,
+    store: "superc",
+    size: "300 g",
+    updated: "2026-12-18T02:06:13Z",
+  };
+  const today = Date.parse("2026-12-21");
+  const offer = onlineOffer(p, today);
+  assert.equal(offer.store, "Super C");
+  assert.equal(offer.id, "ep:ab");
+  assert.equal(offer.unit, "300 g");
+  assert.equal(offer.end, undefined);
+  assert.equal(offer.discount, undefined);
+  for (const change of [
+    { price: 0 },
+    { discounted: false },
+    { updated: "?" },
+    { updated: "2026-06-05" },
+    { store: "?" },
+  ])
+    assert.equal(onlineOffer({ ...p, ...change }, today), null);
+});
 const row = {
   name: "SAUMON | SALMON",
   merchant_name: "Marché",
