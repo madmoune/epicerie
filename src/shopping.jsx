@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import {
   Plus,
   Minus,
@@ -6,9 +6,12 @@ import {
   Check,
   ShoppingBasket,
   Search,
+  RefreshCw,
+  ExternalLink,
 } from "lucide-react";
 import { watchList, writeItem, deleteItem } from "./cloud";
 import { normalize } from "./deals";
+import { productLabel as label, checkItem, canCheck } from "./list-prices";
 
 const key = "panierFrais.guestList";
 function guestList() {
@@ -18,8 +21,6 @@ function guestList() {
     return [];
   }
 }
-const label = (p) =>
-  [p.title, p.unit].filter(Boolean).join(" · ").slice(0, 500);
 const matches = (item, p) =>
   normalize(item.title) === normalize(label(p)) &&
   item.store === (p.store || "");
@@ -64,6 +65,9 @@ export function useShopping(uid, fail) {
     return update({
       id: old?.id || crypto.randomUUID(),
       title: label(p),
+      ...(p.productId ? { productId: String(p.productId) } : {}),
+      ...(p.flyer && p.id ? { flyerId: String(p.id) } : {}),
+      ...(p.query ? { searchTerm: p.query.slice(0, 100) } : {}),
       ...(p.note ? { note: p.note.slice(0, 600) } : {}),
       store: p.store || "",
       price: p.price ?? null,
@@ -115,11 +119,150 @@ export function AddButton({ shopping, product, open }) {
     </button>
   );
 }
-export function ShoppingList({ shopping, find }) {
+const money = (n) => n.toFixed(2).replace(".", ",") + " $";
+const day = (s) =>
+  new Date(s).toLocaleDateString("fr-CA", {
+    day: "numeric",
+    month: "short",
+    timeZone: "America/Toronto",
+  });
+function PricePair({ offer }) {
+  return (
+    <span className="price-pair">
+      {money(offer.price)}
+      {offer.old > offer.price && (
+        <del aria-label={"Prix normal " + money(offer.old)}>
+          {money(offer.old)}
+        </del>
+      )}
+    </span>
+  );
+}
+function ListOffer({ result, postal }) {
+  if (!result) return <small role="status">Vérification des rabais…</small>;
+  const first = result.offers[0];
+  if (!first)
+    return (
+      <small>
+        {result.short
+          ? "Nom trop court pour la recherche"
+          : result.partial
+            ? "Recherche incomplète · Actualise les rabais"
+            : "Aucun rabais trouvé"}
+      </small>
+    );
+  const tag = first.regular ? "Prix courant" : "En rabais";
+  return (
+    <details className="list-offer">
+      <summary>
+        <b className={first.regular ? "regular" : "discount"}>{tag}</b>{" "}
+        {first.discount ? "−" + first.discount + " % · " : ""}
+        <PricePair offer={first} /> {first.unit || first.size} · {first.store}
+        {first.end && <span> · jusqu’au {day(first.end)}</span>}
+        {first.updated && <span> · relevé du {day(first.updated)}</span>}
+      </summary>
+      {result.offers.slice(0, 5).map((p) => (
+        <a
+          key={p.store + "-" + (p.id || p.productId)}
+          target="_blank"
+          rel="noreferrer"
+          href={
+            p.flyer
+              ? "https://flipp.com/fr-ca/flyer/" +
+                p.flyer +
+                "?postal_code=" +
+                postal +
+                "&item_id=" +
+                p.id
+              : "https://epiceries.ca/view?i=" + encodeURIComponent(p.productId)
+          }
+        >
+          <span>
+            {p.title}{" "}
+            {p.unit || (p.size && !p.title.endsWith(p.size) ? p.size : "")}{" "}
+            <ExternalLink />
+          </span>
+          <strong>
+            {p.store} · <PricePair offer={p} />{" "}
+            {p.regular
+              ? "· Prix courant"
+              : p.discount
+                ? "· −" + p.discount + " %"
+                : "· En rabais"}
+          </strong>
+          <small>
+            {p.flyer
+              ? "Flipp · Jusqu’au " + day(p.end)
+              : "épiceries.ca · Relevé du " + day(p.updated)}
+            {p.referenceDate &&
+              " · Dernier prix hors rabais du " + day(p.referenceDate)}
+          </small>
+        </a>
+      ))}
+      {result.partial && <small>Certains prix sont indisponibles.</small>}
+    </details>
+  );
+}
+
+export function ShoppingList({ shopping, find, postal, stores }) {
   const { items, add, update, ready, uid } = shopping;
   const [name, setName] = useState("");
   const [qty, setQty] = useState("1");
   const remaining = items.filter((i) => !i.checked).length;
+  const tracked = items.filter(canCheck);
+  const [quotes, setQuotes] = useState({});
+  const [revision, refresh] = useState(0);
+  const lastRefresh = useRef(0);
+  useEffect(() => {
+    if (!tracked.length) return;
+    const timer = setInterval(() => refresh((n) => n + 1), 900000);
+    return () => clearInterval(timer);
+  }, [tracked.length]);
+  const keys = JSON.stringify(
+    tracked
+      .map((i) => [
+        i.id,
+        i.title,
+        i.store,
+        i.productId,
+        i.searchTerm,
+        i.flyerId,
+      ])
+      .sort(),
+  );
+  useEffect(() => {
+    const controller = new AbortController();
+    const force = lastRefresh.current !== revision;
+    lastRefresh.current = revision;
+    const jobs = JSON.parse(keys);
+    setQuotes({});
+    async function worker() {
+      while (jobs.length && !controller.signal.aborted) {
+        const [id, title, store, productId, searchTerm, flyerId] = jobs.shift();
+        try {
+          const quote = await checkItem(
+            { title, store, productId, searchTerm, flyerId },
+            postal,
+            stores,
+            controller.signal,
+            force,
+          );
+          if (!controller.signal.aborted)
+            setQuotes((prev) => ({ ...prev, [id]: quote }));
+        } catch {
+          if (!controller.signal.aborted)
+            setQuotes((prev) => ({
+              ...prev,
+              [id]: { offers: [], partial: true },
+            }));
+        }
+      }
+    }
+    worker();
+    worker();
+    worker();
+    return () => controller.abort();
+  }, [keys, postal, stores, revision]);
   return (
     <section className="shopping">
       <h1>Ma liste d’épicerie</h1>
@@ -180,6 +323,18 @@ export function ShoppingList({ shopping, find }) {
           Chercher un produit
         </button>
       </div>
+      {tracked.length > 0 && (
+        <div className="price-check">
+          <small>
+            Flipp · {postal} et épiceries.ca · Québec. Touche un prix pour
+            vérifier l’offre.
+          </small>
+          <button onClick={() => refresh((n) => n + 1)}>
+            <RefreshCw />
+            Actualiser les rabais
+          </button>
+        </div>
+      )}
       {!ready ? (
         <p>Chargement de la liste…</p>
       ) : !items.length ? (
@@ -203,24 +358,29 @@ export function ShoppingList({ shopping, find }) {
             .sort((a, b) => b.created - a.created)
             .map((i) => (
               <div className="shopping-row" key={i.id}>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={i.checked}
-                    onChange={() => update({ ...i, checked: !done })}
-                  />
-                  <span>
-                    {i.title}
-                    {i.note && <small>Recette · {i.note}</small>}
-                    {i.price == null && i.store && <small>{i.store}</small>}
-                    {i.price != null && (
-                      <small>
-                        {i.store} · {i.price.toFixed(2).replace(".", ",")} $ à
-                        l’ajout
-                      </small>
-                    )}
-                  </span>
-                </label>
+                <div className="item-details">
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={i.checked}
+                      onChange={() => update({ ...i, checked: !done })}
+                    />
+                    <span>
+                      {i.title}
+                      {i.note && <small>Recette · {i.note}</small>}
+                      {i.price == null && i.store && <small>{i.store}</small>}
+                      {i.price != null && (
+                        <small>
+                          {i.store} · {i.price.toFixed(2).replace(".", ",")} $ à
+                          l’ajout
+                        </small>
+                      )}
+                    </span>
+                  </label>
+                  {canCheck(i) && (
+                    <ListOffer result={quotes[i.id]} postal={postal} />
+                  )}
+                </div>
                 <div className="counter">
                   <button
                     aria-label={"Diminuer la quantité de " + i.title}

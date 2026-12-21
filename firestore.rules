@@ -32,7 +32,10 @@ service cloud.firestore {
       }
       match /shopping/{id} {
         function item(r) {
-          return r.keys().hasOnly(['title','quantity','checked','store','price','created','note'])
+          return r.keys().hasOnly(['title','quantity','checked','store','price','created','note','productId','searchTerm','flyerId'])
+            && (!r.keys().hasAny(['productId']) || (r.productId is string && r.productId.size() <= 128))
+            && (!r.keys().hasAny(['searchTerm']) || (r.searchTerm is string && r.searchTerm.size() <= 100))
+            && (!r.keys().hasAny(['flyerId']) || (r.flyerId is string && r.flyerId.size() <= 64))
             && (!r.keys().hasAny(['note']) || (r.note is string && r.note.size() <= 600))
             && r.title is string && r.title.size()>0 && r.title.size()<=500
             && r.quantity is int && r.quantity>=1 && r.quantity<=999

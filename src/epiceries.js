@@ -9,10 +9,10 @@ const stores = {
   walmart: "Walmart",
 };
 const cache = new Map();
-async function request(params, signal) {
+async function request(params, signal, refresh = false) {
   const key = new URLSearchParams(params).toString();
   const hit = cache.get(key);
-  if (hit && Date.now() - hit.time < 900000) return hit.data;
+  if (!refresh && hit && Date.now() - hit.time < 900000) return hit.data;
   const response = await fetch("https://epiceries.ca/api?" + key, {
     signal: AbortSignal.any([signal, AbortSignal.timeout(9000)]),
   });
@@ -103,8 +103,32 @@ export async function onlineDeals(
   };
 }
 
-export async function comparePrices(id, signal) {
-  const data = await request({ endpoint: "product", id }, signal);
+export async function regularHistory(id, signal, refresh) {
+  const from = (Math.floor(Date.now() / 86400000) - 56) * 86400;
+  const { history } = await request(
+    { endpoint: "history", id, from },
+    signal,
+    refresh,
+  );
+  return history
+    .filter(
+      (p) => p.discounted === false && Number.isFinite(p.price) && p.price > 0,
+    )
+    .map((p) => ({ ...p, store: stores[p.store] }))
+    .sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
+}
+
+export async function searchDiscounts(q, signal, refresh) {
+  const data = await request(
+    { endpoint: "search", discounted: true, q, limit: 100 },
+    signal,
+    refresh,
+  );
+  return data.results.map((p) => onlineOffer(p)).filter(Boolean);
+}
+
+export async function comparePrices(id, signal, refresh = false) {
+  const data = await request({ endpoint: "product", id }, signal, refresh);
   return data.prices
     .filter(
       (p) =>

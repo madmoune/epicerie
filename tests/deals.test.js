@@ -1,8 +1,75 @@
 import { test } from "node:test";
+import {
+  listMatches,
+  checkItem,
+  canCheck,
+  withReference,
+} from "../src/list-prices.js";
+test("les entrées manuelles ne déclenchent aucune recherche", async () => {
+  const entry = { title: "choufleur", store: "", price: null };
+  assert.equal(canCheck(entry), false);
+  assert.equal(
+    await checkItem(entry, "H2X1Y4", [], new AbortController().signal),
+    null,
+  );
+  assert.deepEqual(
+    listMatches(entry, [], [{ title: "Pizza au choufleur", store: "IGA" }], []),
+    [],
+  );
+});
+test("le prix barré respecte la date, le format et le magasin", () => {
+  const p = {
+    productId: "x",
+    store: "IGA",
+    size: "300g",
+    price: 4,
+    updated: "2026-12-15",
+  };
+  const old = { store: "IGA", size: "300g", price: 6, date: "2026-12-02" };
+  assert.equal(withReference(p, [old]).old, 6);
+  for (const change of [
+    { date: "2026-12-18" },
+    { size: "400g" },
+    { store: "Metro" },
+    { price: 3 },
+  ]) {
+    assert.equal(withReference(p, [{ ...old, ...change }]).old, undefined);
+  }
+});
+test("la liste vérifie le produit et les magasins choisis", () => {
+  const entry = { title: "Tomates", store: "IGA", flyerId: "3" };
+  const flyer = {
+    id: 3,
+    flyer: 9,
+    store: "IGA",
+    title: "Tomates",
+    price: 2,
+    old: 4,
+  };
+  assert.equal(listMatches(entry, [], [flyer], [])[0].old, 4);
+  assert.deepEqual(
+    listMatches(
+      entry,
+      [],
+      [{ ...flyer, id: 4, title: "Sauce aux tomates" }],
+      [],
+    ),
+    [],
+  );
+  const linked = { title: "Tomates", store: "IGA", productId: "abc" };
+  const prices = [
+    { store: "IGA", discounted: false, price: 3 },
+    { store: "Maxi", discounted: true, price: 1 },
+  ];
+  assert.equal(listMatches(linked, [], [], prices)[0].store, "Maxi");
+  assert.equal(listMatches(linked, ["IGA"], [], prices)[0].regular, true);
+});
 import { preparationSteps } from "../src/preparation.js";
 test("une étape par ligne non vide, sans doubler les numéros", () => {
   assert.deepEqual(
-    preparationSteps(" 1. Mélanger.\r\n  \r\n2) Cuire.\n1.5 minute de repos.\nServir.\n"),
+    preparationSteps(
+      " 1. Mélanger.\r\n  \r\n2) Cuire.\n1.5 minute de repos.\nServir.\n",
+    ),
     ["Mélanger.", "Cuire.", "1.5 minute de repos.", "Servir."],
   );
 });

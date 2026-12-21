@@ -81,6 +81,15 @@ try {
     setDoc(item(alice), { ...entry, note: "500 g de saumon" }),
   );
   await assertFails(setDoc(item(alice), { ...entry, note: 4 }));
+  await assertSucceeds(
+    setDoc(item(alice), {
+      ...entry,
+      productId: "abc",
+      searchTerm: "lait",
+      flyerId: "1234",
+    }),
+  );
+  await assertFails(setDoc(item(alice), { ...entry, productId: 42 }));
   await assertSucceeds(getDocs(collection(alice, "users/alice/shopping")));
   await assertSucceeds(setDoc(item(alice), { ...entry, checked: true }));
   await assertFails(setDoc(item(alice), { ...entry, quantity: 0 }));

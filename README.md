@@ -4,6 +4,8 @@ Application en français pour comparer les prix d’épicerie au Québec, prépa
 
 ## Liste d’épicerie
 
+La liste vérifie seulement les produits non cochés provenant d’un magasin. Les entrées manuelles et les ingrédients sans produit lié sont exclus des requêtes. Flipp reçoit le terme de recherche et le code postal. Épiceries.ca reçoit le nom du produit ou son identifiant. Les prix se rafraîchissent toutes les 15 minutes ou avec « Actualiser les rabais ». Toucher le prix ouvre les détails et le lien source. Le montant barré correspond au prix de référence Flipp ou au dernier prix hors rabais plus élevé relevé par épiceries.ca pour ce magasin et ce format dans les huit dernières semaines. Le prix à l’ajout reste séparé.
+
 L’accueil montre les rabais. Une recherche inclut aussi les prix courants d’épiceries.ca. Les filtres permettent de limiter la sélection aux rabais ou aux prix courants. Les prix affichés dans la liste sont ceux du moment de l’ajout.
 
 On peut ajouter des produits depuis les cartes ou saisir librement des articles et des quantités dans Ma liste. Sans connexion, la liste est partagée dans ce navigateur. Après connexion, la liste privée se synchronise dans Firestore sous `users/{uid}/shopping/{id}`. Le bouton de copie importe les articles locaux non cochés et absents du compte, sans supprimer la liste locale.

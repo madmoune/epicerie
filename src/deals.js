@@ -154,6 +154,7 @@ export function offers(rows, now = Date.now()) {
     result.push({
       id: r.flyer_item_id,
       flyer: r.flyer_id,
+      query: r.searchTerm,
       title,
       store,
       price,
@@ -169,7 +170,7 @@ export function offers(rows, now = Date.now()) {
   return result.sort((a, b) => b.discount - a.discount || a.price - b.price);
 }
 const cache = new Map();
-export async function loadDeals(postal, query, signal) {
+export async function loadDeals(postal, query, signal, refresh = false) {
   const terms = query ? [query] : Object.values(groups).flat();
   let errors = 0;
   const rows = [];
@@ -185,7 +186,7 @@ export async function loadDeals(postal, query, signal) {
       }).toString();
       let data = cache.get(params);
       try {
-        if (!data || Date.now() - data.time > 900000) {
+        if (refresh || !data || Date.now() - data.time > 900000) {
           const res = await fetch(
             "https://backflipp.wishabi.com/flipp/items/search?" + params,
             { signal: AbortSignal.any([signal, AbortSignal.timeout(9000)]) },
@@ -193,7 +194,10 @@ export async function loadDeals(postal, query, signal) {
           if (!res.ok) throw Error();
           const { items } = await res.json();
           if (!Array.isArray(items)) throw Error();
-          data = { items, time: Date.now() };
+          data = {
+            items: items.map((item) => ({ ...item, searchTerm: q })),
+            time: Date.now(),
+          };
           if (cache.size >= 80) cache.delete(cache.keys().next().value);
           cache.set(params, data);
         }

@@ -706,6 +706,8 @@ function App() {
           <ShoppingList
             key={user?.uid || "guest"}
             shopping={shopping}
+            postal={postal}
+            stores={selectedStores}
             find={() => {
               navigate(0);
               setMode("Tous les prix");
