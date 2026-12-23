@@ -42,6 +42,20 @@ test("les variantes restent sous leur aliment et la recherche garde le contexte"
     { food: cheese, children: [cheddar, mozza] },
   ]);
 });
+test("les ingrédients proposent un aliment quand un mot important correspond", () => {
+  const foods = [
+    { id: "c", name: "Cheddar", label: "Fromage › Cheddar" },
+    { id: "l", name: "Lait", label: "Lait" },
+  ];
+  assert.deepEqual(
+    suggestFoods(foods, "cheddar fort").map((food) => food.id),
+    ["c"],
+  );
+  assert.deepEqual(
+    suggestFoods(foods, "lait évaporé").map((food) => food.id),
+    ["l"],
+  );
+});
 test("un aliment accepte les références de plusieurs magasins sans doublon", () => {
   const metro = {
     title: "Chou-fleur",

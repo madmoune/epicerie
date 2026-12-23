@@ -19,10 +19,25 @@ function closeSpelling(a, b) {
   );
 }
 
+function foodTokens(name) {
+  return normalize(name)
+    .split(/[^a-z0-9]+/)
+    .filter((token) => token.length > 1);
+}
+
+function tokenMatches(query, token) {
+  return (
+    token === query ||
+    token.startsWith(query) ||
+    query.startsWith(token) ||
+    closeSpelling(query, token)
+  );
+}
+
 export function suggestFoods(foods, text) {
   const query = foodKey(text);
   if (query.length < 2) return [];
-  return foods
+  const ranked = foods
     .map((food) => {
       const name = foodKey(food.name);
       const score =
@@ -41,8 +56,33 @@ export function suggestFoods(foods, text) {
                   : 5;
       return { food, score };
     })
-    .filter(({ score }) => score < 5)
-    .sort((a, b) => a.score - b.score)
+    .filter(({ score }) => score < 5);
+  if (ranked.length) {
+    return ranked
+      .sort((a, b) => a.score - b.score)
+      .slice(0, 6)
+      .map(({ food }) => food);
+  }
+  const queryTokens = foodTokens(text);
+  return foods
+    .map((food) => {
+      const labelTokens = foodTokens(food.label || food.name);
+      const nameTokens = foodTokens(food.name);
+      const matched = queryTokens.filter((queryToken) =>
+        labelTokens.some((token) => tokenMatches(queryToken, token)),
+      ).length;
+      const direct = queryTokens.filter((queryToken) =>
+        nameTokens.some((token) => tokenMatches(queryToken, token)),
+      ).length;
+      return { food, matched, direct };
+    })
+    .filter(({ matched }) => matched > 0)
+    .sort(
+      (a, b) =>
+        b.matched - a.matched ||
+        b.direct - a.direct ||
+        a.food.name.length - b.food.name.length,
+    )
     .slice(0, 6)
     .map(({ food }) => food);
 }

@@ -15,7 +15,7 @@ import {
   refreshLink,
 } from "./ingredients";
 import { ParentSelect, useFoods } from "./foods.jsx";
-import { rankedChoices, foodKey } from "./foods.js";
+import { rankedChoices, foodKey, suggestFoods } from "./foods.js";
 
 const money = (n) => n.toFixed(2).replace(".", ",") + " $";
 const date = (s) =>
@@ -33,6 +33,7 @@ function LinkControls({ row, change }) {
   const name = draft ?? ingredientQuery(row.name);
   const key = foodKey(name);
   const existing = foods.find((f) => foodKey(f.name) === key);
+  const foodSuggestions = suggestFoods(foods, name);
   const legacy = row.link && !row.link.foodId ? row.link : null;
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -99,14 +100,20 @@ function LinkControls({ row, change }) {
           row.name.trim() &&
           (draft === null ? (
             <>
-              {existing && (
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={() => choose(existing.id)}
-                >
-                  Lier « {existing.name} »
-                </button>
+              {foodSuggestions.length > 0 && (
+                <div className="food-suggestions">
+                  <small>Aliments suggérés</small>
+                  {foodSuggestions.slice(0, 4).map((suggestion) => (
+                    <button
+                      type="button"
+                      key={suggestion.id}
+                      disabled={saving}
+                      onClick={() => choose(suggestion.id)}
+                    >
+                      Lier « {suggestion.label || suggestion.name} »
+                    </button>
+                  ))}
+                </div>
               )}
               <button
                 type="button"

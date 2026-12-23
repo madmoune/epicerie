@@ -1201,6 +1201,22 @@ dialog .linked-product .photo img {
   font-size: 13px;
   padding: 6px 0;
 }
+.food-suggestions {
+  display: grid;
+  gap: 5px;
+  width: 100%;
+}
+.food-suggestions small {
+  margin-top: 2px;
+}
+.food-suggestions button {
+  justify-content: flex-start;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: white;
+  text-align: left;
+}
 .food-target .new-food-name {
   margin: 0;
   font-size: 14px;
