@@ -14,7 +14,7 @@ import {
   lineText,
   refreshLink,
 } from "./ingredients";
-import { useFoods } from "./foods.jsx";
+import { ParentSelect, useFoods } from "./foods.jsx";
 import { rankedChoices, foodKey } from "./foods.js";
 
 const money = (n) => n.toFixed(2).replace(".", ",") + " $";
@@ -28,21 +28,25 @@ const date = (s) =>
 function LinkControls({ row, change }) {
   const { foods, ready, save, failed } = useFoods();
   const food = foods.find((f) => f.id === row.link?.foodId);
-  const name = ingredientQuery(row.name);
-  const existing = foods.find((f) => foodKey(f.name) === foodKey(name));
+  const [draft, setDraft] = useState(null);
+  const [parentId, setParentId] = useState("");
+  const name = draft ?? ingredientQuery(row.name);
+  const key = foodKey(name);
+  const existing = foods.find((f) => foodKey(f.name) === key);
   const legacy = row.link && !row.link.foodId ? row.link : null;
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState("");
   async function choose(foodId) {
     if (saving) return;
     setSaving(true);
-    setError(false);
+    setError("");
     try {
       if (foodId === undefined)
-        foodId = await save(null, name, legacy ? [legacy] : []);
+        foodId = await save(null, name, legacy ? [legacy] : [], parentId);
       await change(foodId);
-    } catch {
-      setError(true);
+      setDraft(null);
+    } catch (e) {
+      setError(e.message || "Impossible de lier cet aliment.");
     } finally {
       setSaving(false);
     }
@@ -78,7 +82,7 @@ function LinkControls({ row, change }) {
             </option>
             {foods.map((f) => (
               <option key={f.id} value={f.id}>
-                {f.name} ({f.products.length})
+                {f.label} ({f.products.length})
               </option>
             ))}
           </select>
@@ -90,16 +94,81 @@ function LinkControls({ row, change }) {
               : "Aucun produit lié pour le moment."}
           </small>
         )}
-        {ready && !row.link?.foodId && name && (
-          <button
-            type="button"
-            disabled={saving}
-            onClick={() => choose(existing?.id)}
-          >
-            {existing ? "Lier" : "Créer et lier"} « {existing?.name || name} »
-            {legacy && !existing ? " avec ce produit" : ""}
-          </button>
-        )}
+        {ready &&
+          !row.link?.foodId &&
+          row.name.trim() &&
+          (draft === null ? (
+            <>
+              {existing && (
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => choose(existing.id)}
+                >
+                  Lier « {existing.name} »
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => {
+                  setParentId("");
+                  setDraft(name);
+                }}
+              >
+                <Plus /> Créer un aliment
+              </button>
+            </>
+          ) : (
+            <>
+              <label className="new-food-name">
+                Nom de l’aliment
+                <input
+                  autoFocus
+                  value={draft}
+                  maxLength={100}
+                  disabled={saving}
+                  onFocus={(e) => e.target.select()}
+                  onChange={(e) => {
+                    setDraft(e.target.value);
+                    setError("");
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                      e.preventDefault();
+                      if (key) choose(existing?.id);
+                    }
+                  }}
+                />
+              </label>
+              {!existing && (
+                <ParentSelect value={parentId} onChange={setParentId} />
+              )}
+              <div className="row">
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => {
+                    setDraft(null);
+                    setError("");
+                  }}
+                >
+                  Annuler
+                </button>
+                <button
+                  type="button"
+                  disabled={saving || !key}
+                  onClick={() => choose(existing?.id)}
+                >
+                  {existing
+                    ? "Lier « " + existing.name + " »"
+                    : legacy
+                      ? "Créer et lier avec ce produit"
+                      : "Créer et lier"}
+                </button>
+              </div>
+            </>
+          ))}
         {row.link && (
           <button type="button" disabled={saving} onClick={() => choose(null)}>
             <Unlink />
@@ -107,11 +176,7 @@ function LinkControls({ row, change }) {
           </button>
         )}
       </div>
-      {error && (
-        <p role="alert">
-          Lien non enregistré. Vérifie ta connexion puis réessaie.
-        </p>
-      )}
+      {error && <p role="alert">{error}</p>}
       {saving && <small>Enregistrement…</small>}
     </>
   );
@@ -189,6 +254,7 @@ export function IngredientEditor({ rows, setRows }) {
             )}
           </div>
           <LinkControls
+            key={r.name}
             row={r}
             change={(foodId) =>
               change(r.id, {

@@ -4,6 +4,8 @@ import {
   Minus,
   Trash2,
   Check,
+  CircleCheck,
+  ListPlus,
   ShoppingBasket,
   Search,
   RefreshCw,
@@ -11,6 +13,8 @@ import {
 } from "lucide-react";
 import { watchList, writeItem, deleteItem } from "./cloud";
 import { normalize } from "./deals";
+import { useFoods } from "./foods.jsx";
+import { foodProducts, suggestFoods } from "./foods.js";
 import { productLabel as label, checkItem, canCheck } from "./list-prices";
 
 const key = "panierFrais.guestList";
@@ -22,8 +26,10 @@ function guestList() {
   }
 }
 const matches = (item, p) =>
-  normalize(item.title) === normalize(label(p)) &&
-  item.store === (p.store || "");
+  item.foodId || p.foodId
+    ? item.foodId === p.foodId
+    : normalize(item.title) === normalize(label(p)) &&
+      item.store === (p.store || "");
 export function useShopping(uid, fail) {
   const [guest, setGuest] = useState(guestList);
   const [account, setAccount] = useState(null);
@@ -79,6 +85,7 @@ export function useShopping(uid, fail) {
     return update({
       id: old?.id || crypto.randomUUID(),
       title: label(p),
+      ...(p.foodId && { foodId: p.foodId }),
       ...(p.productId ? { productId: String(p.productId) } : {}),
       ...(p.flyer && p.id ? { flyerId: String(p.id) } : {}),
       ...(p.query ? { searchTerm: p.query.slice(0, 100) } : {}),
@@ -112,23 +119,25 @@ export function useShopping(uid, fail) {
   };
 }
 
-export function AddButton({ shopping, product, open }) {
+export function AddButton({ shopping, product, open, compact = false }) {
   const added = shopping.has(product);
   return (
     <button
-      className="add-list"
+      className={compact ? "add-list list-action" : "add-list"}
       disabled={!shopping.ready}
+      aria-label={added ? "Ouvrir ma liste" : "Ajouter le produit à ma liste"}
+      title={added ? "Dans ma liste" : "Ajouter à la liste"}
       onClick={() => (added ? open() : shopping.add(product))}
     >
       {added ? (
         <>
-          <Check />
-          Dans ma liste
+          <CircleCheck />
+          {!compact && "Dans ma liste"}
         </>
       ) : (
         <>
-          <Plus />
-          Ajouter à la liste
+          <ListPlus />
+          {!compact && "Ajouter à la liste"}
         </>
       )}
     </button>
@@ -159,11 +168,13 @@ function ListOffer({ result, postal }) {
   if (!first)
     return (
       <small>
-        {result.short
-          ? "Nom trop court pour la recherche"
-          : result.partial
-            ? "Recherche incomplète · Actualise les rabais"
-            : "Aucun rabais trouvé"}
+        {result.noProducts
+          ? "Aucun produit associé à cet aliment"
+          : result.short
+            ? "Nom trop court pour la recherche"
+            : result.partial
+              ? "Recherche incomplète · Actualise les rabais"
+              : "Aucun rabais trouvé"}
       </small>
     );
   const tag = first.regular ? "Prix courant" : "En rabais";
@@ -175,8 +186,11 @@ function ListOffer({ result, postal }) {
         <PricePair offer={first} /> {first.unit || first.size} · {first.store}
         {first.end && <span> · jusqu’au {day(first.end)}</span>}
         {first.updated && <span> · relevé du {day(first.updated)}</span>}
+        {result.offers.length > 1 && (
+          <span> · {result.offers.length} offres</span>
+        )}
       </summary>
-      {result.offers.slice(0, 5).map((p) => (
+      {result.offers.map((p) => (
         <a
           key={p.store + "-" + (p.id || p.productId)}
           target="_blank"
@@ -222,6 +236,18 @@ function ListOffer({ result, postal }) {
 export function ShoppingList({ shopping, find, postal, stores, clearList }) {
   const { items, add, update, ready, uid } = shopping;
   const [name, setName] = useState("");
+  const { foods, ready: foodsReady, failed } = useFoods();
+  const [foodId, selectFood] = useState("");
+  const selected = foods.find((f) => f.id === foodId);
+  const suggestions = selected ? [] : suggestFoods(foods, name);
+  const products = React.useMemo(() => {
+    const byId = new Map();
+    for (const item of items) {
+      if (item.foodId && !item.checked)
+        byId.set(item.foodId, foodProducts(foods, item.foodId));
+    }
+    return byId;
+  }, [items, foods]);
   const [qty, setQty] = useState("1");
   const [pendingChecks, setPendingChecks] = useState(() => new Set());
   const checkTimers = useRef(new Map());
@@ -279,6 +305,8 @@ export function ShoppingList({ shopping, find, postal, stores, clearList }) {
         i.productId,
         i.searchTerm,
         i.flyerId,
+        i.foodId,
+        products.get(i.foodId),
       ])
       .sort(),
   );
@@ -290,10 +318,19 @@ export function ShoppingList({ shopping, find, postal, stores, clearList }) {
     setQuotes({});
     async function worker() {
       while (jobs.length && !controller.signal.aborted) {
-        const [id, title, store, productId, searchTerm, flyerId] = jobs.shift();
+        const [
+          id,
+          title,
+          store,
+          productId,
+          searchTerm,
+          flyerId,
+          foodId,
+          products,
+        ] = jobs.shift();
         try {
           const quote = await checkItem(
-            { title, store, productId, searchTerm, flyerId },
+            { title, store, productId, searchTerm, flyerId, foodId, products },
             postal,
             stores,
             controller.signal,
@@ -332,8 +369,15 @@ export function ShoppingList({ shopping, find, postal, stores, clearList }) {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (name.trim() && add({ title: name.trim() }, Number(qty))) {
+          if (
+            name.trim() &&
+            add(
+              { title: selected?.name || name.trim(), foodId: selected?.id },
+              Number(qty),
+            )
+          ) {
             setName("");
+            selectFood("");
             setQty("1");
             e.currentTarget.elements.article.focus();
           }
@@ -344,7 +388,11 @@ export function ShoppingList({ shopping, find, postal, stores, clearList }) {
           <input
             name="article"
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            autoComplete="off"
+            onChange={(e) => {
+              setName(e.target.value);
+              selectFood("");
+            }}
             required
             maxLength={250}
             placeholder="Ex. bananes, café moulu…"
@@ -366,6 +414,39 @@ export function ShoppingList({ shopping, find, postal, stores, clearList }) {
           Ajouter
         </button>
       </form>
+      {(selected || suggestions.length > 0) && (
+        <div
+          className="shopping-foods"
+          role="group"
+          aria-label="Aliments suggérés"
+        >
+          {selected ? (
+            <button
+              type="button"
+              onClick={() => selectFood("")}
+              aria-label={"Retirer le lien avec " + selected.label}
+            >
+              <Check /> {selected.label} <span aria-hidden="true">×</span>
+            </button>
+          ) : (
+            <>
+              <small>Choisis un aliment pour voir ses rabais</small>
+              {suggestions.map((food) => (
+                <button
+                  type="button"
+                  key={food.id}
+                  onClick={() => {
+                    setName(food.name);
+                    selectFood(food.id);
+                  }}
+                >
+                  {food.label}
+                </button>
+              ))}
+            </>
+          )}
+        </div>
+      )}
       <div className="toolbar">
         <h2>
           À acheter <sup>{remaining}</sup>
@@ -435,7 +516,9 @@ export function ShoppingList({ shopping, find, postal, stores, clearList }) {
                       onChange={() => toggleChecked(i, done)}
                     />
                     <span>
-                      {i.title}
+                      {(i.foodId &&
+                        foods.find((f) => f.id === i.foodId)?.label) ||
+                        i.title}
                       {i.note && <small>Recette · {i.note}</small>}
                       {i.price == null && i.store && <small>{i.store}</small>}
                       {i.price != null && (
@@ -446,9 +529,16 @@ export function ShoppingList({ shopping, find, postal, stores, clearList }) {
                       )}
                     </span>
                   </label>
-                  {canCheck(i) && (
-                    <ListOffer result={quotes[i.id]} postal={postal} />
-                  )}
+                  {canCheck(i) &&
+                    (i.foodId && (!foodsReady || failed) ? (
+                      <small>
+                        {failed
+                          ? "Aliments indisponibles"
+                          : "Chargement des aliments…"}
+                      </small>
+                    ) : (
+                      <ListOffer result={quotes[i.id]} postal={postal} />
+                    ))}
                 </div>
                 <div className="counter">
                   <button

@@ -80,6 +80,9 @@ try {
     created: Date.now(),
   };
   await assertSucceeds(setDoc(item(alice), entry));
+  await assertSucceeds(setDoc(item(alice), { ...entry, foodId: "vegetable" }));
+  await assertFails(setDoc(item(alice), { ...entry, foodId: 42 }));
+  await assertFails(setDoc(item(alice), { ...entry, foodId: "a/b" }));
   await assertSucceeds(
     setDoc(item(alice), { ...entry, note: "500 g de saumon" }),
   );
@@ -103,6 +106,20 @@ try {
     updated: serverTimestamp(),
   };
   await assertSucceeds(setDoc(food(alice), vegetable));
+  const carrot = doc(alice, "users/alice/foods/carrot");
+  const variety = { ...vegetable, name: "Carotte", parentId: "vegetable" };
+  await assertSucceeds(setDoc(carrot, variety));
+  for (const parentId of ["carrot", "missing", 1, "a/b"]) {
+    await assertFails(setDoc(carrot, { ...variety, parentId }));
+  }
+  await assertFails(
+    setDoc(doc(alice, "users/alice/foods/baby"), {
+      ...variety,
+      parentId: "carrot",
+    }),
+  );
+  await assertSucceeds(setDoc(carrot, { ...vegetable, name: "Carotte" }));
+  await assertSucceeds(deleteDoc(carrot));
   await assertSucceeds(
     setDoc(food(alice), {
       ...vegetable,

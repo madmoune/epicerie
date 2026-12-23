@@ -87,9 +87,14 @@ export const watchFoods = (uid, update, fail) =>
       ),
     fail,
   );
-export async function saveFood(uid, id, name, products) {
+export async function saveFood(uid, id, name, products, parentId) {
   const ref = id ? doc(foods(uid), id) : doc(foods(uid));
-  await setDoc(ref, { name, products, updated: serverTimestamp() });
+  await setDoc(ref, {
+    name,
+    products,
+    ...(parentId && { parentId }),
+    updated: serverTimestamp(),
+  });
   return ref.id;
 }
 export const deleteFood = (uid, id) => deleteDoc(doc(foods(uid), id));

@@ -1,10 +1,47 @@
 import { test } from "node:test";
 import {
   foodKey,
+  suggestFoods,
+  foodProducts,
+  groupFoods,
+  favoriteFoods,
   sameProduct,
   suggestions,
   rankedChoices,
 } from "../src/foods.js";
+test("les favoris proposent les aliments associés et leur parent", () => {
+  const item = { productId: "123", store: "Maxi", title: "Cheddar" };
+  const other = { ...item, store: "IGA" };
+  const foods = [
+    { id: "f", name: "Fromage", products: [] },
+    { id: "c", name: "Cheddar", parentId: "f", products: [item] },
+    { id: "l", name: "Lait", products: [] },
+  ];
+  const { links, options } = favoriteFoods([item, other], foods);
+  assert.deepEqual(
+    options.map((f) => f.id),
+    ["f", "c"],
+  );
+  assert.deepEqual(links.get(item), [foods[1]]);
+  assert.deepEqual(links.get(other), []);
+});
+test("les variantes restent sous leur aliment et la recherche garde le contexte", () => {
+  const cheese = { id: "1", name: "Fromage" };
+  const mozza = { id: "2", name: "Mozzarella", parentId: "1" };
+  const cheddar = { id: "3", name: "Cheddar", parentId: "1" };
+  const orphan = { id: "4", name: "Lait", parentId: "absent" };
+  const foods = [cheddar, cheese, orphan, mozza];
+  assert.deepEqual(groupFoods(foods), [
+    { food: cheese, children: [cheddar, mozza] },
+    { food: orphan, children: [] },
+  ]);
+  assert.deepEqual(groupFoods(foods, "mozza"), [
+    { food: cheese, children: [mozza] },
+  ]);
+  assert.deepEqual(groupFoods(foods, "FROMAGE"), [
+    { food: cheese, children: [cheddar, mozza] },
+  ]);
+});
 test("un aliment accepte les références de plusieurs magasins sans doublon", () => {
   const metro = {
     title: "Chou-fleur",
@@ -42,6 +79,49 @@ import {
   canCheck,
   withReference,
 } from "../src/list-prices.js";
+test("la liste suggère les aliments et regroupe leurs produits sans doublons", () => {
+  const product = { store: "Maxi", productId: "123" };
+  const parent = { id: "f", name: "Fromage", products: [product] };
+  const child = {
+    id: "c",
+    parentId: "f",
+    name: "Cheddar",
+    label: "Fromage › Cheddar",
+    products: [product],
+  };
+  const foods = [child, parent];
+  assert.deepEqual(suggestFoods(foods, "f"), []);
+  assert.deepEqual(suggestFoods(foods, "frôm"), [parent, child]);
+  assert.deepEqual(suggestFoods(foods, "chedadr"), [child]);
+  assert.deepEqual(suggestFoods(foods, "fromage ched"), [child]);
+  assert.deepEqual(foodProducts(foods, "f"), [product]);
+  parent.products = [];
+  assert.deepEqual(foodProducts(foods, "f"), [product]);
+});
+test("un article lié affiche seulement les rabais de ses produits", async (t) => {
+  const signal = new AbortController().signal;
+  const item = { foodId: "f", title: "Fromage" };
+  assert.equal(canCheck({ ...item, checked: true }), false);
+  assert.equal((await checkItem(item, "", [], signal)).noProducts, true);
+  t.mock.method(globalThis, "fetch", async (url) => {
+    const date = new Date().toISOString();
+    const prices = [
+      { store: "maxi", date, price: 5, discounted: false },
+      { store: "iga", date, price: 4, discounted: true },
+    ];
+    return Response.json({
+      ok: true,
+      items: [],
+      data: { prices, history: [] },
+    });
+  });
+  item.products = [{ store: "Maxi", title: "Cheddar", productId: "list-test" }];
+  const result = await checkItem(item, "H2X1Y4", [], signal, true);
+  assert.deepEqual(
+    result.offers.map((p) => p.price),
+    [4],
+  );
+});
 test("les entrées manuelles ne déclenchent aucune recherche", async () => {
   const entry = { title: "choufleur", store: "", price: null };
   assert.equal(canCheck(entry), false);
@@ -144,6 +224,7 @@ test("un lien conserve la référence du produit sans figer son prix", () => {
       unit: "1 L",
       store: "Metro",
       productId: "x",
+      image: "https://example.com/lait.jpg",
       price: 5,
       flyer: 24,
     },
@@ -151,6 +232,7 @@ test("un lien conserve la référence du produit sans figer son prix", () => {
   );
   assert.equal(link.flipp, true);
   assert.equal(link.productId, "x");
+  assert.equal(link.image, "https://example.com/lait.jpg");
   assert.equal(link.price, undefined);
 });
 import { barcodeOffer, onlineOffer } from "../src/epiceries.js";

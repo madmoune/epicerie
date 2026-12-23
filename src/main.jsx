@@ -34,17 +34,22 @@ import { onlineDeals, comparePrices } from "./epiceries";
 import { useShopping, ShoppingList, AddButton } from "./shopping";
 import { IngredientEditor, RecipeItems } from "./recipe-items";
 import { Scanner } from "./scanner";
-import { ingredientRows, blankRow, lineText } from "./ingredients";
+import { readView, useRememberView, restoreScroll } from "./navigation";
+import { ingredientRows, blankRow, lineText, refreshLink } from "./ingredients";
 import { preparationSteps } from "./preparation";
 import { subscribeProfile } from "./profile";
 import { ListChecks } from "lucide-react";
 import {
   FoodProvider,
+  useFoodDirectory,
   FoodEditor,
   FromProduct,
+  foodFromProduct,
   FoodLibrary,
+  ProductPhoto,
 } from "./foods.jsx";
 import { mergeDeals, rankDeals } from "./combined";
+import { favoriteFoods, foodsForProduct } from "./foods.js";
 import {
   auth,
   login,
@@ -80,10 +85,15 @@ const cities = {
 const city = (p) =>
   Object.keys(cities).find((c) => cities[c] === p) || format(p);
 const tabs = ["Épicerie", "Mes recettes", "Favoris", "Ma liste", "Aliments"];
-function Modal({ close, children }) {
+function Modal({ close, children, initialTop }) {
   const ref = useRef();
   useEffect(() => {
     ref.current.showModal();
+    return restoreScroll(
+      ref.current,
+      ref.current.firstElementChild,
+      initialTop,
+    );
   }, []);
   return (
     <dialog
@@ -225,7 +235,7 @@ function Comparison({ id }) {
     </>
   );
 }
-function Product({ item: i, detail = false }) {
+function Product({ item: i, detail = false, linked, postal }) {
   const [broken, setBroken] = useState(null);
   const CategoryIcon = icons[categories.indexOf(i.group)] || ShoppingBasket;
   return (
@@ -238,7 +248,9 @@ function Product({ item: i, detail = false }) {
               ? "En rabais"
               : "−" + i.discount + " %"}
         </span>
-        {i.image && broken !== i.image ? (
+        {linked ? (
+          <ProductPhoto src={i.image} link={linked} postal={postal} />
+        ) : i.image && broken !== i.image ? (
           <img
             loading={detail ? "eager" : "lazy"}
             src={i.image}
@@ -452,9 +464,12 @@ function RecipeForm({ recipe: r, recipes, submit, busy }) {
   );
 }
 function App() {
+  const [initial] = useState(readView);
+  const firstAuth = useRef(true);
+  const restoreDetails = useRef(true);
   const [pending, setPending] = useState(false);
   const activeRequest = useRef(null);
-  const [tab, page] = useState(0),
+  const [tab, page] = useState(initial.tab ?? 0),
     [modal, show] = useState(null),
     [user, setUser] = useState(null),
     [profileUid, setProfileUid] = useState(null),
@@ -462,35 +477,134 @@ function App() {
     [error, fail] = useState(""),
     [busy, wait] = useState(false);
   const shopping = useShopping(user?.uid, fail);
-  const [mode, setMode] = useState("Rabais");
+  const directory = useFoodDirectory(user?.uid);
+  const [foodFilter, setFoodFilter] = useState(initial.foodFilter || "");
+  const [mode, setMode] = useState(initial.mode ?? "Rabais");
   const includeRegular = mode !== "Rabais";
   const [postal, setPostal] = useState(localStorage.postal || cities.Montréal),
-    [query, search] = useState(""),
-    [draft, type] = useState(""),
+    [query, search] = useState(initial.query ?? ""),
+    [draft, type] = useState(initial.draft ?? ""),
     [data, setData] = useState(null),
     [reload, retry] = useState(0);
   const [favorites, like] = useState(() =>
     JSON.parse(localStorage.favs || "{}"),
   );
-  const [group, choose] = useState("Tout"),
-    [selectedStores, setSelectedStores] = useState([]),
-    [sort, order] = useState("Sélection"),
-    [limit, more] = useState(24);
+  const [group, choose] = useState(initial.group ?? "Tout"),
+    [selectedStores, setSelectedStores] = useState(initial.stores ?? []),
+    [sort, order] = useState(initial.sort ?? "Sélection"),
+    [limit, more] = useState(initial.limit ?? 24);
+  useRememberView({
+    tab,
+    foodFilter,
+    mode,
+    query,
+    draft,
+    group,
+    sort,
+    limit,
+    stores: user ? [] : selectedStores,
+    uid: user?.uid,
+    item: modal?.linked ? undefined : modal?.item,
+    linked: modal?.linked,
+    scanned: modal?.scanned,
+    recipeId: modal?.recipe?.id,
+    recipeTab: modal?.recipeTab,
+  });
+  useEffect(() => {
+    const categories = document.querySelector(".categories");
+    if (categories) categories.scrollLeft = initial.categoriesLeft || 0;
+    return restoreScroll(
+      document.scrollingElement,
+      document.getElementById("root"),
+      initial.top,
+    );
+  }, []);
   useEffect(
     () =>
       auth.onAuthStateChanged((u) => {
+        const restoring = firstAuth.current;
+        firstAuth.current = false;
+        if (!restoring || initial.uid !== u?.uid) setFoodFilter("");
         setUser(u);
         setProfileUid(null);
-        setSelectedStores([]);
+        if (!restoring || u || initial.uid) setSelectedStores([]);
         setRecipes([]);
+        if (restoring && initial.uid === u?.uid && restoreDetails.current) {
+          if (initial.recipeId && u) {
+            show(
+              (current) =>
+                current ?? {
+                  recipe: { id: initial.recipeId },
+                  recipeTab: initial.recipeTab,
+                  initialTop: initial.dialogTop,
+                },
+            );
+          } else if (initial.linked) {
+            show(
+              (current) =>
+                current ?? {
+                  linked: initial.linked,
+                  initialTop: initial.dialogTop,
+                },
+            );
+          } else if (initial.item) {
+            show(
+              (current) =>
+                current ?? {
+                  item: initial.item,
+                  scanned: initial.scanned,
+                  initialTop: initial.dialogTop,
+                },
+            );
+          }
+          return;
+        }
+        if (restoring && initial.uid !== u?.uid && [1, 4].includes(initial.tab))
+          type("");
         show((current) =>
-          current?.scanner || (u && current?.scanned) ? current : null,
+          current?.scanner || (u && (current?.scanned || current?.linkItem))
+            ? current
+            : null,
         );
         fail("");
       }),
     [],
   );
   const profileReady = !user || profileUid === user.uid;
+  const linked = modal?.linked;
+  useEffect(() => {
+    if (!linked || !profileReady) return;
+    const controller = new AbortController();
+    refreshLink(linked, postal, controller.signal)
+      .then(({ flyer, price }) => {
+        if (controller.signal.aborted) return;
+        const offer =
+          flyer ||
+          (price && {
+            id: "ep:" + linked.productId,
+            price: price.price,
+            regular: !price.discounted,
+            updated: price.date,
+          });
+        show((current) =>
+          current?.linked !== linked
+            ? current
+            : {
+                ...current,
+                item: offer
+                  ? { ...linked, ...offer, image: offer.image || linked.image }
+                  : null,
+              },
+        );
+      })
+      .catch(() => {
+        if (!controller.signal.aborted)
+          show((current) =>
+            current?.linked === linked ? { ...current, item: null } : current,
+          );
+      });
+    return () => controller.abort();
+  }, [linked, postal, profileReady]);
   const [profileError, setProfileError] = useState(null);
   const [profileTry, tryProfile] = useState(0);
   useEffect(() => {
@@ -625,6 +739,8 @@ function App() {
     more(24);
   };
   const navigate = (n) => {
+    restoreDetails.current = false;
+    setFoodFilter("");
     setMode("Rabais");
     page(n);
     reset();
@@ -699,8 +815,29 @@ function App() {
       items.map((i) => i.store).sort((a, b) => a.localeCompare(b, "fr")),
     ),
   ];
+  const { links, options } = favoriteFoods(
+    tab === 2 ? items : [],
+    directory.foods,
+  );
+  const activeFood =
+    directory.ready &&
+    !directory.failed &&
+    (foodFilter === "unlinked" ||
+      options.some((food) => food.id === foodFilter))
+      ? foodFilter
+      : "";
+  function matchesFood(item) {
+    if (tab !== 2 || !activeFood) return true;
+    const linkedFoods = links.get(item);
+    return activeFood === "unlinked"
+      ? !linkedFoods.length
+      : linkedFoods.some(
+          (food) => food.id === activeFood || food.parentId === activeFood,
+        );
+  }
   const filtered = items.filter(
     (i) =>
+      matchesFood(i) &&
       (group === "Tout" || group === i.group) &&
       (!selectedStores.length || selectedStores.includes(i.store)),
   );
@@ -731,7 +868,7 @@ function App() {
     <button
       className="primary"
       disabled={busy}
-      onClick={() => action(login, modal?.scanned)}
+      onClick={() => action(login, modal?.scanned || !!modal?.linkItem)}
     >
       <UserRound />
       Connexion
@@ -742,7 +879,7 @@ function App() {
     show({ food, returnTo: modal?.scanned ? modal : null });
   const likedItem = i && fav.some((f) => sameOffer(f, i));
   return (
-    <FoodProvider uid={user?.uid}>
+    <FoodProvider value={directory}>
       <header>
         <div className="wrap bar">
           <button className="logo" onClick={() => navigate(0)}>
@@ -843,7 +980,14 @@ function App() {
           </div>
         )}
         {tab === 4 ? (
-          <FoodLibrary loginButton={loginButton} edit={editFood} />
+          <FoodLibrary
+            openProduct={(linked) => show({ linked })}
+            postal={postal}
+            loginButton={loginButton}
+            edit={editFood}
+            term={draft}
+            setTerm={type}
+          />
         ) : tab === 3 ? (
           <ShoppingList
             key={user?.uid || "guest"}
@@ -980,6 +1124,34 @@ function App() {
                 {(tab === 2 || data) && <sup>{list.length}</sup>}
               </h2>
               <div className="filters">
+                {tab === 2 && directory.ready && !directory.failed && (
+                  <label className="filter favorite-filter">
+                    <Apple />
+                    <span>
+                      {activeFood === "unlinked"
+                        ? "Sans aliment lié"
+                        : options.find((food) => food.id === activeFood)
+                            ?.label || "Tous les aliments"}
+                    </span>
+                    <ChevronDown />
+                    <select
+                      aria-label="Filtrer par aliment"
+                      value={activeFood}
+                      onChange={(event) => {
+                        setFoodFilter(event.target.value);
+                        more(24);
+                      }}
+                    >
+                      <option value="">Tous les aliments</option>
+                      <option value="unlinked">Sans aliment lié</option>
+                      {options.map((food) => (
+                        <option key={food.id} value={food.id}>
+                          {food.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
                 <StoreFilter
                   label="Épicerie"
                   options={stores}
@@ -1040,6 +1212,8 @@ function App() {
             ) : (
               <div className="grid">
                 {list.slice(0, limit).map((item) => {
+                  const linkedFoods =
+                    links.get(item) ?? foodsForProduct(item, directory.foods);
                   const liked = fav.some(
                     (f) => keepFavorite(f) && sameOffer(f, item),
                   );
@@ -1051,21 +1225,69 @@ function App() {
                       >
                         <Product item={item} />
                       </button>
-                      <button
-                        className="round heart"
-                        aria-label={
-                          liked ? "Retirer des favoris" : "Ajouter aux favoris"
-                        }
-                        aria-pressed={liked}
-                        onClick={() => toggle(item)}
-                      >
-                        <Heart fill={liked ? "currentColor" : "none"} />
-                      </button>
-                      <AddButton
-                        shopping={shopping}
-                        product={item}
-                        open={() => navigate(3)}
-                      />
+                      <div className="card-actions">
+                        <button
+                          className="round heart"
+                          aria-label={
+                            liked
+                              ? "Retirer des favoris"
+                              : "Ajouter aux favoris"
+                          }
+                          aria-pressed={liked}
+                          onClick={() => toggle(item)}
+                        >
+                          <Heart fill={liked ? "currentColor" : "none"} />
+                        </button>
+                        <AddButton
+                          shopping={shopping}
+                          product={item}
+                          open={() => navigate(3)}
+                          compact
+                        />
+                      </div>
+                      <div className="product-food-actions">
+                        {tab === 0 && linkedFoods.length === 0 && (
+                          <button
+                            className="link-favorite"
+                            aria-label="Créer un aliment"
+                            title="Créer un aliment"
+                            onClick={() =>
+                              directory.ready
+                                ? editFood(foodFromProduct(item))
+                                : show({ linkItem: item })
+                            }
+                          >
+                            <Plus aria-hidden="true" />
+                            <span className="full-label">Créer un aliment</span>
+                            <span className="short-label">Créer</span>
+                          </button>
+                        )}
+                        <button
+                          className={
+                            linkedFoods.length
+                              ? "link-favorite linked-food"
+                              : "link-favorite"
+                          }
+                          title="Lier à un aliment"
+                          onClick={() => show({ linkItem: item })}
+                        >
+                          <Apple aria-hidden="true" />
+                          <span>
+                            {linkedFoods.length ? (
+                              `Aliment lié · ${linkedFoods
+                                .map((food) => food.label)
+                                .join(" · ")}`
+                            ) : (
+                              <>
+                                <span className="full-label">
+                                  Lier à un aliment
+                                </span>
+                                <span className="short-label">Lier</span>
+                              </>
+                            )}
+                          </span>
+                        </button>
+                      </div>
                     </article>
                   );
                 })}
@@ -1097,13 +1319,31 @@ function App() {
           </>
         )}
       </main>
-      {modal && (
+      {modal && (!modal.recipe || r) && (
         <Modal
+          initialTop={modal.initialTop}
           key={modal.food ? "food" : modal.clearList ? "clear-list" : "details"}
           close={close}
         >
           {modal.scanner && (
             <Scanner found={(item) => show({ item, scanned: true })} />
+          )}
+          {modal.linkItem && (
+            <>
+              <h2>Lier à un aliment</h2>
+              <b>{modal.linkItem.title}</b>
+              <div className="store favorite-store">
+                {[modal.linkItem.store, modal.linkItem.unit]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </div>
+              <FromProduct
+                item={modal.linkItem}
+                edit={editFood}
+                loginButton={loginButton}
+                expanded
+              />
+            </>
           )}
           {modal.food && (
             <FoodEditor
@@ -1182,9 +1422,28 @@ function App() {
               </div>
             </>
           )}
+          {linked && !i && (
+            <div className="linked-product">
+              <ProductPhoto src={linked.image} link={linked} postal={postal} />
+              <h3>{linked.title}</h3>
+              <div className="store">
+                {[linked.store, linked.unit].filter(Boolean).join(" · ")}
+              </div>
+              <p role="status">
+                {i === null
+                  ? "Aucun prix récent disponible pour cette épicerie."
+                  : "Vérification du prix…"}
+              </p>
+              {i === null && linked.productId && (
+                <Comparison id={linked.productId} />
+              )}
+            </div>
+          )}
           {i && (
             <>
-              <Product item={i} detail />
+              <div className={linked ? "linked-product" : undefined}>
+                <Product item={i} detail linked={linked} postal={postal} />
+              </div>
               <button
                 className="favorite-action"
                 aria-pressed={likedItem}
@@ -1197,7 +1456,7 @@ function App() {
                 item={i}
                 edit={editFood}
                 loginButton={loginButton}
-                expanded={modal.scanned}
+                expanded={modal.scanned || tab === 0}
               />
               {modal.scanned && (
                 <button
@@ -1265,7 +1524,12 @@ function App() {
                 <h2>{r.title}</h2>
                 <Meta r={r} />
                 <RecipeTags recipe={r} />
-                <RecipeTabs key={r.id} steps={r.steps}>
+                <RecipeTabs
+                  key={r.id}
+                  steps={r.steps}
+                  active={modal.recipeTab ?? 0}
+                  setActive={(recipeTab) => show({ ...modal, recipeTab })}
+                >
                   <RecipeItems
                     recipe={r}
                     postal={postal}
@@ -1296,8 +1560,7 @@ function App() {
     </FoodProvider>
   );
 }
-function RecipeTabs({ steps, children }) {
-  const [active, setActive] = useState(0);
+function RecipeTabs({ steps, children, active, setActive }) {
   const labels = ["Ingrédients", "Préparation"];
   function move(event) {
     const next = {

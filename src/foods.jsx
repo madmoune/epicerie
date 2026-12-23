@@ -1,12 +1,19 @@
 import React, { useState, useEffect, useContext, createContext } from "react";
-import { Apple, Plus, Search, Check, Trash2, X } from "lucide-react";
+import { Apple, Plus, Search, Check, Trash2, X, Package } from "lucide-react";
 import { saveFood, deleteFood, watchFoods } from "./cloud";
-import { productLink, searchIngredient } from "./ingredients";
-import { foodKey, sameProduct, suggestions } from "./foods";
+import { productLink, searchIngredient, lookupLinkImage } from "./ingredients";
+import {
+  foodKey,
+  sameProduct,
+  suggestions,
+  groupFoods,
+  foodsForProduct,
+} from "./foods";
 
 const Context = createContext(null);
 export const useFoods = () => useContext(Context);
-export function FoodProvider({ uid, children }) {
+export const FoodProvider = Context.Provider;
+export function useFoodDirectory(uid) {
   const [data, setData] = useState(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -19,35 +26,191 @@ export function FoodProvider({ uid, children }) {
         () => setFailed(true),
       );
   }, [uid]);
-  const foods = data?.uid === uid && uid ? data.items : [];
-  async function save(id, name, products) {
+  const foods = React.useMemo(() => {
+    if (!uid || data?.uid !== uid) return [];
+    return groupFoods(data.items).flatMap(({ food, children }) => [
+      { ...food, parentId: "", label: food.name },
+      ...children.map((child) => ({
+        ...child,
+        label: food.name + " › " + child.name,
+      })),
+    ]);
+  }, [data, uid]);
+  async function save(id, name, products, parentId = "") {
     name = name.trim();
     if (!foodKey(name)) throw Error("Entre un nom d’aliment.");
     if (foods.some((f) => f.id !== id && foodKey(f.name) === foodKey(name)))
       throw Error("Cet aliment existe déjà. Choisis-le dans la liste.");
     if (products.length > 100)
       throw Error("Limite de 100 produits par aliment.");
+    if (
+      parentId &&
+      (parentId === id ||
+        foods.some((f) => f.parentId === id) ||
+        !foods.some((f) => f.id === parentId && !f.parentId))
+    )
+      throw Error("Choisis un aliment principal disponible.");
     try {
-      return await saveFood(uid, id, name, products);
+      return await saveFood(uid, id, name, products, parentId);
     } catch {
       throw Error(
         "Impossible d’enregistrer cet aliment. Vérifie ta connexion.",
       );
     }
   }
+  return { uid, foods, save, ready: !!uid && data?.uid === uid, failed };
+}
+
+export function ParentSelect({ value, onChange, exclude }) {
+  const { foods } = useFoods();
+  const options = foods.filter((f) => !f.parentId && f.id !== exclude);
+  if (!options.length && !value) return null;
   return (
-    <Context.Provider
-      value={{ uid, foods, save, ready: !!uid && data?.uid === uid, failed }}
-    >
-      {children}
-    </Context.Provider>
+    <label className="parent-select">
+      Aliment principal
+      <select value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">Aucun (aliment indépendant)</option>
+        {options.map((f) => (
+          <option key={f.id} value={f.id}>
+            {f.name}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
 
-export function FoodLibrary({ loginButton, edit }) {
+function FoodCard({ food, edit, postal, openProduct }) {
+  const [preview, setPreview] = useState(null);
+  const timer = React.useRef();
+  const id = React.useId();
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  function schedule(card) {
+    if (!food.products.length) return;
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      const rect = card.getBoundingClientRect();
+      const below = window.innerHeight - rect.bottom;
+      const above = below < 280 && rect.top > below;
+      const width = Math.min(340, document.documentElement.clientWidth - 24);
+      const left = Math.max(
+        12,
+        Math.min(rect.left, document.documentElement.clientWidth - width - 12),
+      );
+      setPreview({
+        [above ? "bottom" : "top"]: "100%",
+        left: left - rect.left,
+        width,
+        maxHeight: Math.min(320, (above ? rect.top : below) - 12),
+      });
+    }, 1000);
+  }
+  function hide() {
+    clearTimeout(timer.current);
+    setPreview(null);
+  }
+  const { name, products } = food;
+  return (
+    <div
+      className="food-card"
+      onPointerEnter={(e) => {
+        if (e.pointerType !== "touch") schedule(e.currentTarget);
+      }}
+      onPointerLeave={hide}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) hide();
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") hide();
+      }}
+    >
+      <button
+        className="card"
+        aria-controls={preview ? id : undefined}
+        onFocus={(e) => {
+          if (e.currentTarget.matches(":focus-visible"))
+            schedule(e.currentTarget.parentElement);
+        }}
+        onClick={() => {
+          hide();
+          edit(food);
+        }}
+      >
+        <Apple />
+        <b>{name}</b>
+        <small>
+          {products.length
+            ? products.length +
+              " produit" +
+              (products.length > 1 ? "s" : "") +
+              " · " +
+              [...new Set(products.map((p) => p.store))].join(", ")
+            : "Aucun produit lié"}
+        </small>
+      </button>
+      {preview && (
+        <div
+          role="group"
+          aria-label={"Produits associés à " + name}
+          id={id}
+          className="food-preview"
+          style={preview}
+        >
+          <strong>Produits associés à {name}</strong>
+          <ul>
+            {products.map((product, index) => (
+              <li key={JSON.stringify([index, product, postal])}>
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  onClick={() => {
+                    hide();
+                    openProduct(product);
+                  }}
+                >
+                  <ProductPhoto
+                    src={product.image}
+                    link={product}
+                    postal={postal}
+                  />
+                  <span>
+                    {product.title}
+                    <small>
+                      {[product.store, product.unit]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </small>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function FoodLibrary({
+  loginButton,
+  edit,
+  term,
+  setTerm,
+  postal,
+  openProduct,
+}) {
   const { uid, foods, ready, failed } = useFoods();
-  const [term, setTerm] = useState("");
-  const visible = foods.filter((f) => foodKey(f.name).includes(foodKey(term)));
+  const visible = groupFoods(foods, term);
+  const card = (food) => (
+    <FoodCard
+      key={food.id}
+      food={food}
+      edit={edit}
+      postal={postal}
+      openProduct={openProduct}
+    />
+  );
   if (!uid)
     return (
       <div className="empty">
@@ -94,20 +257,20 @@ export function FoodLibrary({ loginButton, edit }) {
             onChange={(e) => setTerm(e.target.value)}
           />
           <div className="grid food-grid">
-            {visible.map((f) => (
-              <button className="card" key={f.id} onClick={() => edit(f)}>
-                <Apple />
-                <b>{f.name}</b>
-                <small>
-                  {f.products.length
-                    ? f.products.length +
-                      " produit" +
-                      (f.products.length > 1 ? "s" : "") +
-                      " · " +
-                      [...new Set(f.products.map((p) => p.store))].join(", ")
-                    : "Aucun produit lié"}
-                </small>
-              </button>
+            {visible.map(({ food, children }) => (
+              <div key={food.id} className="food-family">
+                {card(food)}
+                {children.length > 0 && (
+                  <div className="food-varieties">{children.map(card)}</div>
+                )}
+                <button
+                  className="add-variety"
+                  onClick={() => edit({ parentId: food.id })}
+                  aria-label={"Ajouter une variété de " + food.name}
+                >
+                  <Plus /> Ajouter une variété
+                </button>
+              </div>
             ))}
           </div>
           {!visible.length && <p>Aucun aliment trouvé.</p>}
@@ -117,10 +280,16 @@ export function FoodLibrary({ loginButton, edit }) {
   );
 }
 
+export function foodFromProduct(item) {
+  return {
+    name: item.title.split(" · ")[0].slice(0, 100),
+    products: [productLink(item, item.query || item.title.slice(0, 100))],
+  };
+}
+
 export function FromProduct({ item, edit, loginButton, expanded = false }) {
   const { uid, foods, ready, failed } = useFoods();
   const [open, setOpen] = useState(expanded);
-  const link = productLink(item, item.query || item.title.slice(0, 100));
   if (!open)
     return (
       <button className="food-trigger" onClick={() => setOpen(true)}>
@@ -136,8 +305,16 @@ export function FromProduct({ item, edit, loginButton, expanded = false }) {
       </div>
     );
   if (!ready) return <p>{failed ? "Aliments indisponibles" : "Chargement…"}</p>;
+  const draft = foodFromProduct(item);
+  const [link] = draft.products;
+  const linkedFoods = foodsForProduct(link, foods);
   return (
     <div className="food-target">
+      {linkedFoods.length > 0 && (
+        <p className="food-linked" role="status">
+          Aliment déjà lié · {linkedFoods.map((food) => food.label).join(" · ")}
+        </p>
+      )}
       {foods.length > 0 && (
         <select
           aria-label="Choisir un aliment existant"
@@ -152,25 +329,58 @@ export function FromProduct({ item, edit, loginButton, expanded = false }) {
             const linked = f.products.some((p) => sameProduct(p, link));
             return (
               <option key={f.id} value={f.id} disabled={linked}>
-                {f.name}
+                {f.label}
                 {linked ? " · déjà lié" : ""}
               </option>
             );
           })}
         </select>
       )}
-      <button
-        onClick={() =>
-          edit({
-            name: item.title.split(" · ")[0].slice(0, 100),
-            products: [link],
-          })
-        }
-      >
-        <Plus />
-        Créer un aliment à partir de ce produit
-      </button>
+      {!linkedFoods.length && (
+        <button onClick={() => edit(draft)}>
+          <Plus />
+          Créer un aliment à partir de ce produit
+        </button>
+      )}
     </div>
+  );
+}
+
+export function ProductPhoto({ src, link, postal }) {
+  const ref = React.useRef(null);
+  const [image, setImage] = useState(src);
+  const [failed, setFailed] = useState(null);
+  useEffect(() => {
+    if (!link || (src && failed !== src)) return;
+    const controller = new AbortController();
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      observer.disconnect();
+      lookupLinkImage(link, postal, controller.signal)
+        .then((url) => {
+          if (!controller.signal.aborted) setImage(url);
+        })
+        .catch(() => {});
+    });
+    observer.observe(ref.current);
+    return () => {
+      observer.disconnect();
+      controller.abort();
+    };
+  }, [link, postal, src, failed]);
+  return (
+    <span ref={ref} className="suggestion-photo" aria-hidden="true">
+      {image && failed !== image ? (
+        <img
+          src={image}
+          alt=""
+          loading="lazy"
+          onError={() => setFailed(image)}
+        />
+      ) : (
+        <Package />
+      )}
+    </span>
   );
 }
 
@@ -261,6 +471,7 @@ function Suggestions({ name, products, toggle, postal, stores }) {
                 aria-pressed={selected}
                 onClick={() => toggle(link)}
               >
+                <ProductPhoto key={p.image} src={p.image} />
                 <span>
                   {p.title}
                   <small>
@@ -290,7 +501,9 @@ function Suggestions({ name, products, toggle, postal, stores }) {
 }
 
 export function FoodEditor({ food, postal, stores, close, recipes }) {
-  const { uid, save } = useFoods();
+  const { uid, foods, save } = useFoods();
+  const [parentId, setParentId] = useState(food.parentId || "");
+  const hasChildren = !!food.id && foods.some((f) => f.parentId === food.id);
   const [name, rename] = useState(food.name || "");
   const [products, setProducts] = useState(food.products || []);
   const [suggest, show] = useState(false);
@@ -312,7 +525,7 @@ export function FoodEditor({ food, postal, stores, close, recipes }) {
     fail("");
     try {
       if (confirm) await deleteFood(uid, food.id);
-      else await save(food.id, name, products);
+      else await save(food.id, name, products, parentId);
       close();
     } catch (e) {
       fail(confirm ? "Suppression impossible." : e.message);
@@ -342,6 +555,18 @@ export function FoodEditor({ food, postal, stores, close, recipes }) {
               onChange={(e) => rename(e.target.value)}
             />
           </label>
+          {hasChildren ? (
+            <p>
+              Déplace les variétés de cet aliment avant de le classer ou de le
+              supprimer.
+            </p>
+          ) : (
+            <ParentSelect
+              value={parentId}
+              onChange={setParentId}
+              exclude={food.id}
+            />
+          )}
           <b>Produits liés ({products.length})</b>
           {!products.length && (
             <p>Tu peux enregistrer cet aliment sans produit.</p>
@@ -360,15 +585,17 @@ export function FoodEditor({ food, postal, stores, close, recipes }) {
               </button>
             </div>
           ))}
-          <button
-            className="food-trigger"
-            disabled={!suggest && name.trim().length < 2}
-            onClick={() => show(!suggest)}
-          >
-            <Search />
-            {suggest ? "Fermer les suggestions" : "Suggérer des produits"}
-          </button>
-          {suggest && (
+          {food.id && (
+            <button
+              className="food-trigger"
+              disabled={!suggest && name.trim().length < 2}
+              onClick={() => show(!suggest)}
+            >
+              <Search />
+              {suggest ? "Fermer les suggestions" : "Suggérer des produits"}
+            </button>
+          )}
+          {food.id && suggest && (
             <Suggestions
               name={name.trim()}
               products={products}
@@ -389,7 +616,7 @@ export function FoodEditor({ food, postal, stores, close, recipes }) {
         <div className="row">
           {confirm ? (
             <button onClick={() => ask(false)}>Annuler</button>
-          ) : food.id && !used ? (
+          ) : food.id && !used && !hasChildren ? (
             <button className="danger" onClick={() => ask(true)}>
               <Trash2 />
               Supprimer
@@ -400,7 +627,9 @@ export function FoodEditor({ food, postal, stores, close, recipes }) {
           <button
             className="primary"
             onClick={commit}
-            disabled={busy || !name.trim()}
+            disabled={
+              busy || !name.trim() || (confirm && (used || hasChildren))
+            }
           >
             {confirm ? "Confirmer la suppression" : "Enregistrer"}
           </button>

@@ -140,6 +140,11 @@ export async function searchDiscounts(q, signal, refresh) {
   return data.results.map((p) => onlineOffer(p)).filter(Boolean);
 }
 
+export async function productImage(id, signal) {
+  const data = await request({ endpoint: "product", id }, signal);
+  return data.image?.startsWith("https://") ? data.image : null;
+}
+
 export async function comparePrices(id, signal, refresh = false) {
   const data = await request({ endpoint: "product", id }, signal, refresh);
   return data.prices

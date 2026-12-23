@@ -1,5 +1,5 @@
 import { normalize, loadDeals } from "./deals.js";
-import { comparePrices, onlineDeals } from "./epiceries.js";
+import { comparePrices, onlineDeals, productImage } from "./epiceries.js";
 import { mergeDeals } from "./combined.js";
 
 // Keep the original line intact. Only the editable search suggestion drops measurements.
@@ -51,6 +51,7 @@ export function productLink(item, query) {
     store: item.store,
     query,
     productId: item.productId || null,
+    ...(item.image?.startsWith("https://") && { image: item.image }),
     flipp: !!item.flyer,
   };
 }
@@ -77,18 +78,30 @@ export async function searchIngredient(query, postal, stores, signal) {
     hidden: items.length < all.length,
   };
 }
+function matchingFlyer(items, link) {
+  return items?.find(
+    (p) =>
+      p.store === link.store &&
+      normalize(p.title) === normalize(link.title) &&
+      (!p.unit || p.unit === link.unit),
+  );
+}
+export async function lookupLinkImage(link, postal, signal) {
+  if (link.productId) {
+    const image = await productImage(link.productId, signal).catch(() => null);
+    if (image) return image;
+  }
+  if (!link.flipp || !link.query || signal.aborted) return null;
+  const data = await loadDeals(postal, link.query, signal);
+  return matchingFlyer(data.items, link)?.image;
+}
 export async function refreshLink(link, postal, signal) {
   const [flipp, web] = await Promise.allSettled([
     link.flipp ? loadDeals(postal, link.query, signal) : null,
     link.productId ? comparePrices(link.productId, signal) : null,
   ]);
   signal.throwIfAborted();
-  const flyer = flipp.value?.items.find(
-    (p) =>
-      p.store === link.store &&
-      normalize(p.title) === normalize(link.title) &&
-      (!p.unit || p.unit === link.unit),
-  );
+  const flyer = matchingFlyer(flipp.value?.items, link);
   const prices =
     web.value?.filter((p) => p.discounted === true || p.discounted === false) ||
     [];

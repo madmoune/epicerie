@@ -4,9 +4,9 @@ import { ingredientQuery } from "./ingredients.js";
 
 export const productLabel = (p) =>
   [p.title, p.unit].filter(Boolean).join(" · ").slice(0, 500);
-// Manual entries and unlinked recipe lines have no merchant.
+// Free text stays local unless the user chooses a food.
 export function canCheck(item) {
-  return !item.checked && Boolean(item.store);
+  return !item.checked && Boolean(item.store || item.foodId);
 }
 function listQuery(item) {
   return (
@@ -65,6 +65,36 @@ export function withReference(p, history) {
 
 export async function checkItem(item, postal, stores, signal, refresh) {
   if (!canCheck(item)) return null;
+  if (item.foodId) {
+    if (!item.products?.length) return { offers: [], noProducts: true };
+    const deals = new Map();
+    let partial = false;
+    for (const product of item.products) {
+      signal.throwIfAborted();
+      const result = await checkItem(
+        {
+          title: productLabel(product),
+          store: product.store,
+          productId: product.productId,
+          searchTerm: product.query,
+        },
+        postal,
+        stores,
+        signal,
+        refresh,
+      );
+      if (!result || result.partial || result.short) partial = true;
+      for (const offer of result?.offers || []) {
+        if (offer.regular) continue;
+        const key = JSON.stringify([offer.store, offer.id || offer.productId]);
+        if (!deals.has(key)) deals.set(key, offer);
+      }
+    }
+    return {
+      offers: [...deals.values()].sort((a, b) => a.price - b.price),
+      partial,
+    };
+  }
   const q = listQuery(item);
   if (q.length < 2 && !item.productId) return { offers: [], short: true };
   const [local, web] = await Promise.allSettled([
