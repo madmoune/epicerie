@@ -153,7 +153,33 @@ test("un lien conserve la référence du produit sans figer son prix", () => {
   assert.equal(link.productId, "x");
   assert.equal(link.price, undefined);
 });
-import { onlineOffer } from "../src/epiceries.js";
+import { barcodeOffer, onlineOffer } from "../src/epiceries.js";
+
+test("le scan conserve le zéro initial et accepte un produit à prix courant", async (t) => {
+  const signal = new AbortController().signal;
+  t.mock.method(globalThis, "fetch", async (url) => {
+    const params = new URL(url).searchParams;
+    assert.equal(params.get("endpoint"), "barcode");
+    if (params.get("code") === "00000000")
+      return new Response(null, { status: 404 });
+    assert.equal(params.get("code"), "060556450414");
+    const product = {
+      id: "salade",
+      name: "Laitue",
+      store: "metro",
+      category: 1,
+      discounted: false,
+      price: 2.99,
+      updated: new Date().toISOString(),
+    };
+    return Response.json({ ok: true, data: { product } });
+  });
+  const item = await barcodeOffer("060556450414", signal);
+  assert.equal(item.productId, "salade");
+  assert.equal(item.regular, true);
+  assert.equal(await barcodeOffer("00000000", signal), null);
+  await assert.rejects(barcodeOffer("abc", signal));
+});
 import { mergeDeals, rankDeals } from "../src/combined.js";
 const local = {
   id: 1,

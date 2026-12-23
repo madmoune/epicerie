@@ -2,6 +2,7 @@ import React, { useEffect, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
   ShoppingBasket,
+  ScanBarcode,
   Tag,
   BookOpen,
   Heart,
@@ -32,6 +33,7 @@ import { groups, loadDeals, normalize, isGrocer } from "./deals";
 import { onlineDeals, comparePrices } from "./epiceries";
 import { useShopping, ShoppingList, AddButton } from "./shopping";
 import { IngredientEditor, RecipeItems } from "./recipe-items";
+import { Scanner } from "./scanner";
 import { ingredientRows, blankRow, lineText } from "./ingredients";
 import { preparationSteps } from "./preparation";
 import { subscribeProfile } from "./profile";
@@ -280,7 +282,48 @@ function Product({ item: i, detail = false }) {
     </>
   );
 }
-function RecipeForm({ recipe: r, submit, busy, postal, stores }) {
+function recipeTags(recipe) {
+  return Array.isArray(recipe.tags)
+    ? recipe.tags.filter((tag) => typeof tag === "string" && tag.trim())
+    : [];
+}
+
+function RecipeTags({ recipe }) {
+  const tags = recipeTags(recipe);
+  return tags.length ? (
+    <div className="recipe-tags">
+      {tags.map((tag) => (
+        <span key={tag}>{tag}</span>
+      ))}
+    </div>
+  ) : null;
+}
+
+function RecipeForm({ recipe: r, recipes, submit, busy }) {
+  const [tags, setTags] = useState(() => recipeTags(r));
+  const [draftTag, setDraftTag] = useState("");
+  const known = new Map(
+    recipes.flatMap(recipeTags).map((tag) => [normalize(tag), tag]),
+  );
+  const selected = new Set(tags.map(normalize));
+  const term = draftTag.trim().replace(/\s+/g, " ");
+  const suggested = [...known.values()]
+    .filter(
+      (tag) =>
+        !selected.has(normalize(tag)) &&
+        normalize(tag).includes(normalize(term)),
+    )
+    .sort((a, b) => a.localeCompare(b, "fr-CA"));
+  function withTag(tag) {
+    const key = normalize(tag);
+    return !tag || selected.has(key) || tags.length >= 30
+      ? tags
+      : [...tags, known.get(key) || tag];
+  }
+  function addTag(tag) {
+    setTags(withTag(tag));
+    setDraftTag("");
+  }
   const [rows, setRows] = useState(() =>
     r.id ? ingredientRows(r) : [blankRow()],
   );
@@ -289,9 +332,11 @@ function RecipeForm({ recipe: r, submit, busy, postal, stores }) {
     <form
       onSubmit={(e) => {
         e.preventDefault();
+        const finalTags = withTag(term);
         if (ingredients.length <= 10000)
           submit({
             ...Object.fromEntries(new FormData(e.currentTarget)),
+            ...(finalTags.length && { tags: finalTags }),
             ingredients,
             rows,
           });
@@ -328,12 +373,65 @@ function RecipeForm({ recipe: r, submit, busy, postal, stores }) {
           />
         </label>
       </div>
-      <IngredientEditor
-        rows={rows}
-        setRows={setRows}
-        postal={postal}
-        stores={stores}
-      />
+      <div className="tag-editor">
+        <label htmlFor="recipe-tag">Tags</label>
+        {tags.length > 0 && (
+          <div className="recipe-tags">
+            {tags.map((tag) => (
+              <button
+                key={tag}
+                type="button"
+                aria-label={"Retirer le tag " + tag}
+                onClick={() => setTags(tags.filter((value) => value !== tag))}
+              >
+                {tag} <X aria-hidden="true" />
+              </button>
+            ))}
+          </div>
+        )}
+        {tags.length < 30 ? (
+          <>
+            <div className="tag-input">
+              <input
+                id="recipe-tag"
+                placeholder="Chercher ou créer un tag"
+                maxLength={40}
+                value={draftTag}
+                onChange={(e) => setDraftTag(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    addTag(term);
+                  }
+                }}
+              />
+              <button
+                type="button"
+                disabled={!term}
+                onClick={() => addTag(term)}
+              >
+                <Plus aria-hidden="true" /> Ajouter
+              </button>
+            </div>
+            {suggested.length > 0 && (
+              <div
+                className="recipe-tags tag-suggestions"
+                role="group"
+                aria-label="Tags existants"
+              >
+                {suggested.map((tag) => (
+                  <button type="button" key={tag} onClick={() => addTag(tag)}>
+                    {tag}
+                  </button>
+                ))}
+              </div>
+            )}
+          </>
+        ) : (
+          <small>Limite de 30 tags par recette.</small>
+        )}
+      </div>
+      <IngredientEditor rows={rows} setRows={setRows} />
       {ingredients.length > 10000 && (
         <p role="alert">Limite de 10 000 caractères pour les ingrédients.</p>
       )}
@@ -385,7 +483,9 @@ function App() {
         setProfileUid(null);
         setSelectedStores([]);
         setRecipes([]);
-        show(null);
+        show((current) =>
+          current?.scanner || (u && current?.scanned) ? current : null,
+        );
         fail("");
       }),
     [],
@@ -551,12 +651,12 @@ function App() {
         fail("Impossible de sauvegarder vos préférences."),
       );
   };
-  async function action(fn) {
+  async function action(fn, keepOpen = false) {
     wait(true);
     fail("");
     try {
       await fn();
-      show(null);
+      if (!keepOpen) show(null);
     } catch (e) {
       if (e.code !== "auth/popup-closed-by-user")
         fail(
@@ -628,13 +728,19 @@ function App() {
         ? recipes.find((x) => x.id === modal.recipe.id)
         : modal?.recipe;
   const loginButton = (
-    <button className="primary" disabled={busy} onClick={() => action(login)}>
+    <button
+      className="primary"
+      disabled={busy}
+      onClick={() => action(login, modal?.scanned)}
+    >
       <UserRound />
       Connexion
     </button>
   );
   const warning = error && <p role="alert">{error}</p>;
-  const editFood = (food) => show({ food });
+  const editFood = (food) =>
+    show({ food, returnTo: modal?.scanned ? modal : null });
+  const likedItem = i && fav.some((f) => sameOffer(f, i));
   return (
     <FoodProvider uid={user?.uid}>
       <header>
@@ -720,6 +826,15 @@ function App() {
                     <X />
                   </button>
                 )}
+                <button
+                  type="button"
+                  className="scan-button"
+                  title="Scanner un code-barres"
+                  aria-label="Scanner un code-barres"
+                  onClick={() => show({ scanner: true })}
+                >
+                  <ScanBarcode />
+                </button>
                 <button className="primary" aria-label="Rechercher">
                   <ArrowRight />
                 </button>
@@ -735,6 +850,7 @@ function App() {
             shopping={shopping}
             postal={postal}
             stores={selectedStores}
+            clearList={() => show({ clearList: true })}
             find={() => {
               navigate(0);
               setMode("Tous les prix");
@@ -770,7 +886,7 @@ function App() {
             ) : (
               <>
                 <input
-                  placeholder="Rechercher une recette ou un ingrédient…"
+                  placeholder="Rechercher une recette, un ingrédient ou un tag…"
                   aria-label="Rechercher une recette"
                   value={draft}
                   onChange={(e) => type(e.target.value)}
@@ -778,9 +894,9 @@ function App() {
                 <div className="grid recipes">
                   {recipes
                     .filter((r) =>
-                      normalize(r.title + " " + r.ingredients).includes(
-                        normalize(draft),
-                      ),
+                      normalize(
+                        [r.title, r.ingredients, ...recipeTags(r)].join(" "),
+                      ).includes(normalize(draft)),
                     )
                     .map((r) => (
                       <button
@@ -791,6 +907,7 @@ function App() {
                         <BookOpen />
                         <h3>{r.title}</h3>
                         <Meta r={r} />
+                        <RecipeTags recipe={r} />
                       </button>
                     ))}
                 </div>
@@ -981,13 +1098,19 @@ function App() {
         )}
       </main>
       {modal && (
-        <Modal key={modal.food ? "food" : "details"} close={close}>
+        <Modal
+          key={modal.food ? "food" : modal.clearList ? "clear-list" : "details"}
+          close={close}
+        >
+          {modal.scanner && (
+            <Scanner found={(item) => show({ item, scanned: true })} />
+          )}
           {modal.food && (
             <FoodEditor
               food={modal.food}
               postal={postal}
               stores={selectedStores}
-              close={close}
+              close={modal.returnTo ? () => show(modal.returnTo) : close}
               recipes={recipes}
             />
           )}
@@ -1040,10 +1163,50 @@ function App() {
               </button>
             </>
           )}
+          {modal.clearList && (
+            <>
+              <h2>Vider la liste ?</h2>
+              <p>
+                Les {shopping.items.length} articles seront retirés de cette
+                liste.
+              </p>
+              <div className="row">
+                <button onClick={close}>Annuler</button>
+                <button
+                  className="danger"
+                  disabled={busy}
+                  onClick={() => action(shopping.clearAll)}
+                >
+                  Vider la liste
+                </button>
+              </div>
+            </>
+          )}
           {i && (
             <>
               <Product item={i} detail />
-              <FromProduct item={i} edit={editFood} loginButton={loginButton} />
+              <button
+                className="favorite-action"
+                aria-pressed={likedItem}
+                onClick={() => toggle(i)}
+              >
+                <Heart fill={likedItem ? "currentColor" : "none"} />
+                {likedItem ? "Retirer des favoris" : "Ajouter aux favoris"}
+              </button>
+              <FromProduct
+                item={i}
+                edit={editFood}
+                loginButton={loginButton}
+                expanded={modal.scanned}
+              />
+              {modal.scanned && (
+                <button
+                  className="scan-again"
+                  onClick={() => show({ scanner: true })}
+                >
+                  <ScanBarcode /> Scanner un autre produit
+                </button>
+              )}
               <AddButton
                 shopping={shopping}
                 product={i}
@@ -1079,8 +1242,7 @@ function App() {
             (modal.edit ? (
               <RecipeForm
                 recipe={r}
-                postal={postal}
-                stores={selectedStores}
+                recipes={recipes}
                 busy={busy}
                 submit={(fields) => action(() => save(user.uid, r.id, fields))}
               />
@@ -1102,19 +1264,16 @@ function App() {
               <>
                 <h2>{r.title}</h2>
                 <Meta r={r} />
-                <RecipeItems
-                  recipe={r}
-                  postal={postal}
-                  stores={selectedStores}
-                  shopping={shopping}
-                  openList={() => navigate(3)}
-                />
-                <h3>Préparation</h3>
-                <ol className="preparation">
-                  {preparationSteps(r.steps).map((step, index) => (
-                    <li key={index}>{step}</li>
-                  ))}
-                </ol>
+                <RecipeTags recipe={r} />
+                <RecipeTabs key={r.id} steps={r.steps}>
+                  <RecipeItems
+                    recipe={r}
+                    postal={postal}
+                    stores={selectedStores}
+                    shopping={shopping}
+                    openList={() => navigate(3)}
+                  />
+                </RecipeTabs>
                 <div className="row">
                   <button
                     className="primary"
@@ -1135,6 +1294,68 @@ function App() {
         </Modal>
       )}
     </FoodProvider>
+  );
+}
+function RecipeTabs({ steps, children }) {
+  const [active, setActive] = useState(0);
+  const labels = ["Ingrédients", "Préparation"];
+  function move(event) {
+    const next = {
+      ArrowLeft: 1 - active,
+      ArrowRight: 1 - active,
+      Home: 0,
+      End: 1,
+    }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    setActive(next);
+    event.currentTarget.children[next].focus();
+  }
+  return (
+    <>
+      <div
+        className="recipe-tabs"
+        role="tablist"
+        aria-label="Recette"
+        onKeyDown={move}
+      >
+        {labels.map((label, index) => (
+          <button
+            key={label}
+            role="tab"
+            id={`recipe-tab-${index}`}
+            aria-controls={`recipe-panel-${index}`}
+            aria-selected={active === index}
+            tabIndex={active === index ? 0 : -1}
+            onClick={() => setActive(index)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <div
+        role="tabpanel"
+        id="recipe-panel-0"
+        aria-labelledby="recipe-tab-0"
+        hidden={active !== 0}
+        tabIndex={0}
+      >
+        {children}
+      </div>
+      <div
+        role="tabpanel"
+        id="recipe-panel-1"
+        aria-labelledby="recipe-tab-1"
+        hidden={active !== 1}
+        tabIndex={0}
+      >
+        <ol className="preparation">
+          {preparationSteps(steps).map((step, index) => (
+            <li key={index}>{step}</li>
+          ))}
+        </ol>
+      </div>
+    </>
   );
 }
 function Meta({ r }) {

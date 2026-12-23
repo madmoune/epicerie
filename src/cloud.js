@@ -49,7 +49,7 @@ export const save = (uid, id, fields) =>
     ...fields,
     updated: serverTimestamp(),
   });
-export const linkIngredient = (uid, id, row, link) =>
+export const linkIngredient = (uid, id, row, foodId) =>
   runTransaction(db, async (tx) => {
     const ref = doc(recipes(uid), id);
     const current = (await tx.get(ref)).data();
@@ -60,7 +60,7 @@ export const linkIngredient = (uid, id, row, link) =>
         r.id === row.id && r.name === row.name && r.quantity === row.quantity,
     );
     if (index < 0) throw Error("Ingrédient modifié");
-    rows[index] = { ...rows[index], link };
+    rows[index] = { ...rows[index], link: foodId ? { foodId } : null };
     tx.update(ref, { rows, updated: serverTimestamp() });
   });
 export const remove = (uid, id) => deleteDoc(doc(recipes(uid), id));

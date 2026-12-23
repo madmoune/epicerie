@@ -40,6 +40,9 @@ try {
     updated: serverTimestamp(),
   };
   await assertSucceeds(setDoc(ref, fields));
+  await assertSucceeds(setDoc(ref, { ...fields, tags: ["Soupe", "Rapide"] }));
+  await assertFails(setDoc(ref, { ...fields, tags: "Soupe" }));
+  await assertFails(setDoc(ref, { ...fields, tags: Array(31).fill("Soupe") }));
   await assertSucceeds(getDocs(collection(alice, path)));
   await assertSucceeds(setDoc(ref, { ...fields, title: "Potage" }));
   await assertSucceeds(

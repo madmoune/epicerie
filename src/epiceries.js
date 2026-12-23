@@ -16,6 +16,7 @@ async function request(params, signal, refresh = false) {
   const response = await fetch("https://epiceries.ca/api?" + key, {
     signal: AbortSignal.any([signal, AbortSignal.timeout(9000)]),
   });
+  if (response.status === 404 && params.endpoint === "barcode") return null;
   if (!response.ok) throw Error();
   const { ok, data } = await response.json();
   if (!ok || !data) throw Error();
@@ -60,6 +61,18 @@ export function onlineOffer(p, now = Date.now(), includeRegular = false) {
     group: category(title),
     image: p.image?.startsWith("https://") ? p.image : null,
   };
+}
+
+export async function barcodeOffer(code, signal) {
+  if (!/^\d{8,14}$/.test(code)) throw Error("Code invalide");
+  const data = await request({ endpoint: "barcode", code }, signal);
+  if (!data) return null;
+  const product = data.product;
+  const offer = product && onlineOffer(product, Date.now(), true);
+  if (offer) return offer;
+  if (!data.id) return null;
+  const detail = await request({ endpoint: "product", id: data.id }, signal);
+  return onlineOffer(detail, Date.now(), true);
 }
 
 export async function onlineDeals(

@@ -17,7 +17,8 @@ service cloud.firestore {
       allow read: if owner();
       allow create, update: if owner() && validProfile(request.resource.data);
       function valid(r) {
-        return r.keys().hasOnly(['title','ingredients','steps','time','servings','updated','rows'])
+        return r.keys().hasOnly(['title','ingredients','steps','time','servings','updated','rows','tags'])
+          && (!r.keys().hasAny(['tags']) || (r.tags is list && r.tags.size() <= 30))
           && (!r.keys().hasAny(['rows']) || (r.rows is list && r.rows.size() > 0 && r.rows.size() <= 200))
           && r.title is string && r.title.size() > 0 && r.title.size() <= 120
           && r.ingredients is string && r.ingredients.size() <= 10000

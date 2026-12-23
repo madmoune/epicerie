@@ -60,6 +60,20 @@ export function useShopping(uid, fail) {
     }
     return true;
   }
+  async function clearAll() {
+    if (!ready) return;
+    if (uid) {
+      await Promise.all(items.map((item) => deleteItem(uid, item.id)));
+      return;
+    }
+    try {
+      localStorage.removeItem(key);
+      setGuest([]);
+    } catch {
+      report();
+      throw Error("Impossible de vider la liste.");
+    }
+  }
   function add(p, quantity = 1) {
     const old = items.find((i) => matches(i, p));
     return update({
@@ -92,6 +106,7 @@ export function useShopping(uid, fail) {
     ready,
     add,
     update,
+    clearAll,
     has: (p) => items.some((i) => !i.checked && matches(i, p)),
     uid,
   };
@@ -204,15 +219,52 @@ function ListOffer({ result, postal }) {
   );
 }
 
-export function ShoppingList({ shopping, find, postal, stores }) {
+export function ShoppingList({ shopping, find, postal, stores, clearList }) {
   const { items, add, update, ready, uid } = shopping;
   const [name, setName] = useState("");
   const [qty, setQty] = useState("1");
-  const remaining = items.filter((i) => !i.checked).length;
+  const [pendingChecks, setPendingChecks] = useState(() => new Set());
+  const checkTimers = useRef(new Map());
+  const remaining = items.filter(
+    (i) => !i.checked || pendingChecks.has(i.id),
+  ).length;
   const tracked = items.filter(canCheck);
   const [quotes, setQuotes] = useState({});
   const [revision, refresh] = useState(0);
   const lastRefresh = useRef(0);
+  useEffect(() => {
+    const timers = checkTimers.current;
+    return () => {
+      for (const timer of timers.values()) clearTimeout(timer);
+      timers.clear();
+    };
+  }, []);
+  function toggleChecked(item, done) {
+    const existingTimer = checkTimers.current.get(item.id);
+    if (!done && pendingChecks.has(item.id)) {
+      clearTimeout(existingTimer);
+      checkTimers.current.delete(item.id);
+      setPendingChecks((current) => {
+        const next = new Set(current);
+        next.delete(item.id);
+        return next;
+      });
+      update({ ...item, checked: false });
+      return;
+    }
+    update({ ...item, checked: !done });
+    if (done) return;
+    setPendingChecks((current) => new Set(current).add(item.id));
+    const timer = setTimeout(() => {
+      checkTimers.current.delete(item.id);
+      setPendingChecks((current) => {
+        const next = new Set(current);
+        next.delete(item.id);
+        return next;
+      });
+    }, 750);
+    checkTimers.current.set(item.id, timer);
+  }
   useEffect(() => {
     if (!tracked.length) return;
     const timer = setInterval(() => refresh((n) => n + 1), 900000);
@@ -318,10 +370,18 @@ export function ShoppingList({ shopping, find, postal, stores }) {
         <h2>
           À acheter <sup>{remaining}</sup>
         </h2>
-        <button onClick={find}>
-          <Search />
-          Chercher un produit
-        </button>
+        <div className="shopping-actions">
+          <button onClick={find}>
+            <Search />
+            Chercher un produit
+          </button>
+          {items.length > 0 && (
+            <button className="danger" disabled={!ready} onClick={clearList}>
+              <Trash2 />
+              Vider la liste
+            </button>
+          )}
+        </div>
       </div>
       {tracked.length > 0 && (
         <div className="price-check">
@@ -354,16 +414,25 @@ export function ShoppingList({ shopping, find, postal, stores }) {
             </h2>
           )}
           {items
-            .filter((i) => i.checked === done)
+            .filter((i) =>
+              done
+                ? i.checked && !pendingChecks.has(i.id)
+                : !i.checked || pendingChecks.has(i.id),
+            )
             .sort((a, b) => b.created - a.created)
             .map((i) => (
-              <div className="shopping-row" key={i.id}>
+              <div
+                className={
+                  "shopping-row" + (pendingChecks.has(i.id) ? " checking" : "")
+                }
+                key={i.id}
+              >
                 <div className="item-details">
                   <label>
                     <input
                       type="checkbox"
                       checked={i.checked}
-                      onChange={() => update({ ...i, checked: !done })}
+                      onChange={() => toggleChecked(i, done)}
                     />
                     <span>
                       {i.title}

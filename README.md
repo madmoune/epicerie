@@ -28,11 +28,11 @@ Le tri repose sur le pourcentage arrondi de réduction entre le prix de référe
 
 L’onglet Aliments permet de créer un aliment générique et de choisir plusieurs références dans les suggestions de Flipp et d’épiceries.ca. Seuls les produits sélectionnés sont enregistrés. Une fiche produit permet aussi de créer un aliment ou de compléter un aliment existant. Chaque compte a son propre répertoire Firestore sous `users/{uid}/foods/{id}`.
 
-Une recette peut référencer cet identifiant au lieu d’un produit précis. Les changements du répertoire s’appliquent alors aux recettes liées. À l’ouverture, la sélection privilégie les produits ayant un prix récent, puis les épiceries du profil et les rabais. Les formats pouvant différer, on peut changer le produit choisi avant de l’ajouter à la liste. Un aliment sans produit y est ajouté en texte libre. Les anciens liens directs restent utilisables.
+Chaque ingrédient peut être lié à un seul aliment du répertoire. Les changements du répertoire s’appliquent alors aux recettes liées. À l’ouverture, la sélection privilégie les produits ayant un prix récent, puis les épiceries du profil et les rabais. Les formats pouvant différer, on peut changer le produit choisi avant de l’ajouter à la liste. Un aliment sans produit y est ajouté en texte libre. Les anciens liens directs restent visibles pour permettre de créer un aliment avec le produit d’origine. Seuls les produits des aliments liés servent à vérifier les prix et à préparer la liste.
 
 ## Recettes
 
-Chaque ingrédient possède une quantité, un nom et un lien facultatif vers un produit. Les anciennes recettes restent lisibles ligne par ligne. Le bouton « Lier un produit » prépare une recherche modifiable. Le terme choisi est fourni à Flipp et à épiceries.ca, et le code postal seulement à Flipp. La recherche tient compte des épiceries du profil.
+Dans la fiche ou le formulaire de recette, on peut choisir un aliment existant, en créer un à partir du nom de l’ingrédient ou retirer le lien. La quantité et le nom restent propres à la recette.
 
 À l’ouverture de la recette, les produits liés sont vérifiés avec le cache de 15 minutes. Pour épiceries.ca, le lien conserve l’identifiant du produit. Pour une circulaire Flipp, le rapprochement dépend du libellé, du format et du magasin. Une absence de prix ne permet pas de conclure à l’absence de rabais. La liste garde la quantité de la recette en note pour les produits liés. Le nombre d’unités à acheter se règle séparément.
 

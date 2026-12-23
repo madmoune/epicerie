@@ -1,12 +1,10 @@
 import React, { useEffect, useState } from "react";
 import {
-  Link2,
   Unlink,
   Plus,
   Trash2,
-  Search,
-  Check,
-  X,
+  ListCheck,
+  ListPlus,
   RefreshCw,
 } from "lucide-react";
 import {
@@ -14,11 +12,8 @@ import {
   ingredientQuery,
   ingredientRows,
   lineText,
-  productLink,
   refreshLink,
-  searchIngredient,
 } from "./ingredients";
-import { linkIngredient } from "./cloud";
 import { useFoods } from "./foods.jsx";
 import { rankedChoices, foodKey } from "./foods.js";
 
@@ -30,128 +25,22 @@ const date = (s) =>
     timeZone: "America/Toronto",
   });
 
-function Picker({ row, postal, stores, choose, cancel }) {
-  const [term, setTerm] = useState(
-    row.link?.query || ingredientQuery(row.name),
-  );
-  const [request, run] = useState(null);
-  const [results, setResults] = useState(null);
-  const [limit, more] = useState(8);
-  const [all, setAll] = useState(false);
-  useEffect(() => {
-    if (!request) return;
-    const controller = new AbortController();
-    setResults(null);
-    more(8);
-    searchIngredient(request.term, postal, all ? [] : stores, controller.signal)
-      .then((data) => {
-        if (!controller.signal.aborted) setResults(data);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted)
-          setResults({ items: [], partial: true });
-      });
-    return () => controller.abort();
-  }, [request, postal, stores, all]);
-  function search() {
-    if (term.trim().length >= 2) run({ term: term.trim() });
-  }
-  return (
-    <div className="picker">
-      <div className="row">
-        <b>Choisir un produit</b>
-        <button type="button" aria-label="Fermer la recherche" onClick={cancel}>
-          <X />
-        </button>
-      </div>
-      <div className="lookup">
-        <input
-          autoFocus
-          aria-label="Produit à chercher"
-          value={term}
-          maxLength={100}
-          onChange={(e) => setTerm(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              search();
-            }
-          }}
-        />
-        <button
-          type="button"
-          className="primary"
-          disabled={term.trim().length < 2}
-          onClick={search}
-          aria-label="Chercher les produits"
-        >
-          <Search />
-        </button>
-      </div>
-      <small>
-        Recherche sur Flipp et épiceries.ca
-        {stores.length && !all ? " dans tes épiceries" : ""}.
-      </small>
-      {stores.length > 0 && (
-        <button type="button" onClick={() => setAll(!all)}>
-          {all ? "Mes épiceries" : "Toutes les épiceries"}
-        </button>
-      )}
-      {request && !results && <p role="status">Recherche en cours…</p>}
-      {results?.partial && <p>Certains résultats sont indisponibles.</p>}
-      {results && !results.items.length && (
-        <p>Aucun produit trouvé. Essaie un nom plus court.</p>
-      )}
-      {results?.items.slice(0, limit).map((p) => (
-        <button
-          className="pick-product"
-          type="button"
-          key={p.id}
-          onClick={() => choose(productLink(p, request.term))}
-        >
-          <span>
-            {p.title}
-            <small>
-              {p.store} · {p.unit} {p.flyer ? "Flipp" : ""}
-              {p.productId ? " épiceries.ca" : ""}
-            </small>
-          </span>
-          <span>
-            {money(p.price)}
-            <small>
-              {p.regular
-                ? "Prix courant"
-                : p.discount
-                  ? "−" + p.discount + " %"
-                  : "En rabais"}
-            </small>
-          </span>
-        </button>
-      ))}
-      {results?.items.length > limit && (
-        <button type="button" onClick={() => more(limit + 8)}>
-          Voir plus de produits
-        </button>
-      )}
-    </div>
-  );
-}
-
-function LinkControls({ row, postal, stores, change }) {
+function LinkControls({ row, change }) {
   const { foods, ready, save, failed } = useFoods();
   const food = foods.find((f) => f.id === row.link?.foodId);
   const name = ingredientQuery(row.name);
   const existing = foods.find((f) => foodKey(f.name) === foodKey(name));
-  const [open, toggle] = useState(false);
+  const legacy = row.link && !row.link.foodId ? row.link : null;
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(false);
-  async function choose(link) {
+  async function choose(foodId) {
     if (saving) return;
     setSaving(true);
     setError(false);
     try {
-      await change(link);
-      toggle(false);
+      if (foodId === undefined)
+        foodId = await save(null, name, legacy ? [legacy] : []);
+      await change(foodId);
     } catch {
       setError(true);
     } finally {
@@ -161,6 +50,14 @@ function LinkControls({ row, postal, stores, change }) {
   return (
     <>
       <div className="food-target">
+        {legacy && (
+          <small>
+            Ancien produit :{" "}
+            {[legacy.title, legacy.unit, legacy.store]
+              .filter(Boolean)
+              .join(" · ")}
+          </small>
+        )}
         {failed ? (
           <small>Répertoire indisponible</small>
         ) : (
@@ -169,7 +66,7 @@ function LinkControls({ row, postal, stores, change }) {
             disabled={!ready || saving}
             value={food?.id || ""}
             onChange={(e) => {
-              if (e.target.value) choose({ foodId: e.target.value });
+              if (e.target.value) choose(e.target.value);
             }}
           >
             <option value="" disabled hidden>
@@ -197,47 +94,16 @@ function LinkControls({ row, postal, stores, change }) {
           <button
             type="button"
             disabled={saving}
-            onClick={async () => {
-              if (existing) return choose({ foodId: existing.id });
-              setSaving(true);
-              setError(false);
-              try {
-                const foodId = await save(
-                  null,
-                  name,
-                  row.link ? [row.link] : [],
-                );
-                await change({ foodId });
-                toggle(false);
-              } catch {
-                setError(true);
-              } finally {
-                setSaving(false);
-              }
-            }}
+            onClick={() => choose(existing?.id)}
           >
             {existing ? "Lier" : "Créer et lier"} « {existing?.name || name} »
-            {row.link && !existing ? " avec ce produit" : ""}
+            {legacy && !existing ? " avec ce produit" : ""}
           </button>
         )}
-      </div>
-      <div className="link-actions">
-        <button
-          type="button"
-          disabled={saving || !row.name.trim()}
-          onClick={() => toggle(!open)}
-        >
-          <Link2 />
-          {row.link?.foodId
-            ? "Remplacer par un produit"
-            : row.link
-              ? "Changer le produit"
-              : "Lier un produit"}
-        </button>
         {row.link && (
           <button type="button" disabled={saving} onClick={() => choose(null)}>
             <Unlink />
-            Délier
+            {legacy ? "Retirer l’ancien lien" : "Délier l’aliment"}
           </button>
         )}
       </div>
@@ -246,24 +112,12 @@ function LinkControls({ row, postal, stores, change }) {
           Lien non enregistré. Vérifie ta connexion puis réessaie.
         </p>
       )}
-      {saving ? (
-        <small>Enregistrement…</small>
-      ) : (
-        open && (
-          <Picker
-            row={row}
-            postal={postal}
-            stores={stores}
-            choose={choose}
-            cancel={() => toggle(false)}
-          />
-        )
-      )}
+      {saving && <small>Enregistrement…</small>}
     </>
   );
 }
 
-export function IngredientEditor({ rows, setRows, postal, stores }) {
+export function IngredientEditor({ rows, setRows }) {
   const { foods } = useFoods();
   function append() {
     setRows([...rows, blankRow()]);
@@ -334,22 +188,13 @@ export function IngredientEditor({ rows, setRows, postal, stores }) {
               </button>
             )}
           </div>
-          {r.link && !r.link.foodId && (
-            <small>
-              {[r.link.title, r.link.unit, r.link.store]
-                .filter(Boolean)
-                .join(" · ")}
-            </small>
-          )}
           <LinkControls
             row={r}
-            postal={postal}
-            stores={stores}
-            change={(link) =>
+            change={(foodId) =>
               change(r.id, {
-                link,
-                ...(link?.foodId && !r.name.trim()
-                  ? { name: foods.find((f) => f.id === link.foodId).name }
+                link: foodId ? { foodId } : null,
+                ...(foodId && !r.name.trim()
+                  ? { name: foods.find((f) => f.id === foodId).name }
                   : {}),
               })
             }
@@ -369,11 +214,7 @@ export function RecipeItems({ recipe, postal, stores, shopping, openList }) {
   const [selections, select] = useState({});
   const rows = ingredientRows(recipe).map((row) => {
     const food = foods.find((f) => f.id === row.link?.foodId);
-    const links = row.link?.foodId
-      ? food?.products || []
-      : row.link
-        ? [row.link]
-        : [];
+    const links = food?.products || [];
     return {
       ...row,
       food,
@@ -447,34 +288,23 @@ export function RecipeItems({ recipe, postal, stores, shopping, openList }) {
     }
   }
   return (
-    <div className="ingredients">
-      <div className="row">
-        <h3>Ingrédients</h3>
-        {rows.some((r) => r.choices.length) && (
-          <button
-            type="button"
-            disabled={pending}
-            onClick={() => retry(revision + 1)}
-          >
-            <RefreshCw />
-            Vérifier les prix
-          </button>
-        )}
-      </div>
+    <div className="ingredients recipe-ingredients">
+      {rows.some((r) => r.choices.length) && (
+        <button
+          type="button"
+          disabled={pending}
+          onClick={() => retry(revision + 1)}
+        >
+          <RefreshCw />
+          Vérifier les prix
+        </button>
+      )}
       {resolved.map((row, index) => {
         const link = row.selected?.link,
           q = row.selected?.quote,
           price = q?.price,
           flyer = q?.flyer;
         const added = shopping.has(products[index]);
-        const alternatives =
-          !row.food &&
-          q?.prices?.filter(
-            (p) =>
-              p.store !== link.store &&
-              p.discounted &&
-              (!stores.length || stores.includes(p.store)),
-          );
         return (
           <div className="ingredient" key={row.id}>
             <b>{lineText(row)}</b>
@@ -558,40 +388,22 @@ export function RecipeItems({ recipe, postal, stores, shopping, openList }) {
                       : "Aucun prix récent trouvé"}
                   </small>
                 )}
-                {alternatives &&
-                  alternatives.map((p) => (
-                    <small key={p.store}>
-                      En rabais chez {p.store} · {money(p.price)} {p.size}
-                    </small>
-                  ))}
               </>
             )}
-            <LinkControls
-              row={row}
-              postal={postal}
-              stores={stores}
-              change={(link) =>
-                linkIngredient(shopping.uid, recipe.id, row, link)
-              }
-            />
             <button
               type="button"
               className="item-add"
+              aria-label={added ? "Voir ma liste" : "Ajouter à la liste"}
+              title={added ? "Voir ma liste" : "Ajouter à la liste"}
               disabled={!shopping.ready || row.loading}
               onClick={() =>
                 added ? openList() : shopping.add(products[index])
               }
             >
               {added ? (
-                <>
-                  <Check />
-                  Dans ma liste
-                </>
+                <ListCheck aria-hidden="true" />
               ) : (
-                <>
-                  <Plus />
-                  Ajouter à la liste
-                </>
+                <ListPlus aria-hidden="true" />
               )}
             </button>
           </div>
@@ -602,7 +414,9 @@ export function RecipeItems({ recipe, postal, stores, shopping, openList }) {
         disabled={pending || !shopping.ready}
         onClick={missing.length ? addMissing : openList}
       >
-        {missing.length ? "Ajouter les ingrédients manquants" : "Voir ma liste"}
+        {missing.length
+          ? "Ajouter tous les ingrédients à la liste"
+          : "Voir ma liste"}
       </button>
     </div>
   );

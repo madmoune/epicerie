@@ -203,9 +203,32 @@ textarea {
   min-width: 0;
 }
 .search input {
+  min-width: 0;
   border: none;
   padding: 0;
   outline: none;
+}
+.scan-button {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  color: var(--green);
+}
+.scanner video {
+  display: block;
+  width: 100%;
+  max-height: 38dvh;
+  background: #132e24;
+  border-radius: 14px;
+}
+.favorite-action,
+.scan-again {
+  width: 100%;
+  min-height: 40px;
+  color: var(--green);
+}
+.favorite-action[aria-pressed="true"] {
+  color: #b6371c;
 }
 .search:focus-within,
 .filter:focus-within {
@@ -271,6 +294,15 @@ sup {
   align-items: center;
   gap: 10px;
 }
+.recipe-tabs {
+  display: flex;
+}
+.recipe-tabs button {
+  flex: 1;
+  padding: 11px 4px;
+  border-radius: 22px;
+}
+.recipe-tabs,
 .price-modes {
   background: #e7eee4;
   width: fit-content;
@@ -279,10 +311,14 @@ sup {
   margin-top: 20px;
   gap: 2px;
 }
+.recipe-tabs {
+  width: 100%;
+}
 .price-modes button {
   padding: 9px 17px;
   border-radius: 22px;
 }
+.recipe-tabs [aria-selected="true"],
 .price-modes [aria-pressed="true"] {
   background: white;
   box-shadow: 0 2px 4px #153f2515;
@@ -464,6 +500,40 @@ dialog .add-list,
   text-decoration: line-through;
   color: #657068;
 }
+.shopping-row.checking {
+  animation: shopping-check 500ms ease-out;
+}
+.shopping-row.checking input {
+  animation: shopping-checkmark 500ms ease-out;
+}
+@keyframes shopping-check {
+  0% {
+    background: white;
+  }
+  35% {
+    background: #eaf4e7;
+    transform: scale(1.012);
+  }
+  100% {
+    background: white;
+    transform: scale(1);
+  }
+}
+@keyframes shopping-checkmark {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(1.22);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shopping-row.checking,
+  .shopping-row.checking input {
+    animation: none;
+  }
+}
 .shopping-row small {
   display: block;
   margin-top: 4px;
@@ -572,6 +642,13 @@ dialog .add-list,
 .toolbar {
   gap: 15px;
   margin: 0 0 19px;
+}
+.shopping-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 .filters,
 .row,
@@ -966,8 +1043,7 @@ a {
   overflow-wrap: anywhere;
 }
 .ingredient-fields,
-.lookup,
-.link-actions {
+.lookup {
   display: flex;
   gap: 9px;
   align-items: center;
@@ -990,11 +1066,6 @@ a {
 .deal-link {
   color: var(--green);
   font-weight: 750;
-}
-.link-actions {
-  margin-top: 10px;
-  justify-content: space-between;
-  flex-wrap: wrap;
 }
 .ingredients button {
   font-size: 13px;
@@ -1041,6 +1112,45 @@ a {
 }
 .ingredients > .primary {
   width: 100%;
+}
+.recipe-ingredients {
+  margin: 10px 0 18px;
+}
+.recipe-ingredients > .ingredient {
+  position: relative;
+  padding: 9px 10px;
+  border-radius: 12px;
+  margin: 6px 0;
+}
+.recipe-ingredients > .ingredient > b {
+  display: block;
+  line-height: 1.25;
+  padding-right: 128px;
+}
+.recipe-ingredients .food-options button {
+  margin-top: 4px;
+  padding: 7px 8px;
+}
+.recipe-ingredients .ingredient small,
+.recipe-ingredients .deal-link {
+  margin-top: 3px;
+  font-size: 12px;
+}
+.recipe-ingredients .ingredient .item-add {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  transform: translateY(-50%);
+  margin: 0;
+  width: 36px;
+  height: 36px;
+  padding: 8px;
+  justify-content: center;
+  align-items: center;
+}
+.recipe-ingredients .ingredient .item-add svg {
+  width: 14px;
+  height: 14px;
 }
 dialog {
   border: none;
@@ -1110,6 +1220,60 @@ dialog .photo img {
   display: block;
   text-align: left;
   padding: 24px;
+}
+.recipe-tags,
+.tag-input {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+.recipe-tags {
+  flex-wrap: wrap;
+}
+.recipe-tags > * {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  background: #e7f1e3;
+  color: var(--green);
+  font-size: 13px;
+  font-weight: 650;
+  border-radius: 16px;
+  padding: 4px 10px;
+}
+.tag-editor {
+  margin-bottom: 18px;
+}
+.tag-editor label {
+  margin-bottom: 0;
+}
+.tag-editor svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.tag-input input {
+  min-width: 0;
+  flex: 1;
+  margin: 0;
+}
+.tag-input button {
+  color: var(--green);
+  padding: 8px 4px;
+}
+.tag-input button:disabled {
+  opacity: 0.5;
+}
+.tag-suggestions {
+  max-height: 100px;
+  overflow-y: auto;
+}
+.tag-suggestions button {
+  background: white;
+  border: 1px solid var(--line);
+}
+.tag-suggestions button:hover {
+  border-color: var(--green);
 }
 .meta {
   flex-wrap: wrap;

@@ -117,9 +117,9 @@ export function FoodLibrary({ loginButton, edit }) {
   );
 }
 
-export function FromProduct({ item, edit, loginButton }) {
+export function FromProduct({ item, edit, loginButton, expanded = false }) {
   const { uid, foods, ready, failed } = useFoods();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(expanded);
   const link = productLink(item, item.query || item.title.slice(0, 100));
   if (!open)
     return (
@@ -128,7 +128,13 @@ export function FromProduct({ item, edit, loginButton }) {
         Associer à un aliment
       </button>
     );
-  if (!uid) return <div className="food-trigger">{loginButton}</div>;
+  if (!uid)
+    return (
+      <div className="food-target">
+        Connecte-toi pour ajouter ce produit à un aliment ou en créer un.
+        {loginButton}
+      </div>
+    );
   if (!ready) return <p>{failed ? "Aliments indisponibles" : "Chargement…"}</p>;
   return (
     <div className="food-target">
