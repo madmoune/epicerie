@@ -60,6 +60,9 @@ export function onlineOffer(p, now = Date.now(), includeRegular = false) {
     updated: p.updated,
     group: category(title),
     image: p.image?.startsWith("https://") ? p.image : null,
+    ...(typeof p.link === "string" && p.link.startsWith("https://")
+      ? { merchantUrl: p.link }
+      : {}),
   };
 }
 

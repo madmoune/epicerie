@@ -29,7 +29,7 @@ import {
   Users,
   LogOut,
 } from "lucide-react";
-import { groups, loadDeals, normalize, isGrocer } from "./deals";
+import { groups, loadDeals, normalize, isGrocer, storeWebsite } from "./deals";
 import { onlineDeals, comparePrices } from "./epiceries";
 import { useShopping, ShoppingList, AddButton } from "./shopping";
 import { IngredientEditor, RecipeItems } from "./recipe-items";
@@ -262,6 +262,7 @@ function Comparison({ id }) {
 function Product({ item: i, detail = false, linked, postal }) {
   const [broken, setBroken] = useState(null);
   const CategoryIcon = icons[categories.indexOf(i.group)] || ShoppingBasket;
+  const merchantUrl = i.merchantUrl || storeWebsite(i.store);
   return (
     <>
       <div className="photo">
@@ -293,6 +294,19 @@ function Product({ item: i, detail = false, linked, postal }) {
           <Store />
           {i.store}
         </div>
+        {detail && merchantUrl && (
+          <a
+            className="merchant-link"
+            target="_blank"
+            rel="noreferrer"
+            href={merchantUrl}
+          >
+            <ExternalLink />
+            {i.merchantUrl
+              ? "Voir le produit chez " + i.store
+              : "Visiter le site de " + i.store}
+          </a>
+        )}
         <h3>{i.title}</h3>
         <div className="price">
           <strong>

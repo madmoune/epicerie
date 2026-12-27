@@ -205,7 +205,7 @@ test("une étape par ligne non vide, sans doubler les numéros", () => {
   );
 });
 import assert from "node:assert/strict";
-import { offers } from "../src/deals.js";
+import { offers, storeWebsite } from "../src/deals.js";
 import {
   ingredientRows,
   ingredientQuery,
@@ -344,6 +344,7 @@ test("épiceries.ca distingue le prix relevé d’un prix régulier et d’une �
     category: 22,
     size: "300 g",
     updated: "2026-12-18T02:06:13Z",
+    link: "https://www.superc.ca/epicerie-en-ligne/produit/saumon",
   };
   const today = Date.parse("2026-12-21");
   const offer = onlineOffer(p, today);
@@ -354,6 +355,10 @@ test("épiceries.ca distingue le prix relevé d’un prix régulier et d’une �
   assert.equal(offer.store, "Super C");
   assert.equal(offer.id, "ep:ab");
   assert.equal(offer.unit, "300 g");
+  assert.equal(
+    offer.merchantUrl,
+    "https://www.superc.ca/epicerie-en-ligne/produit/saumon",
+  );
   assert.equal(offer.end, undefined);
   assert.equal(offer.discount, undefined);
   for (const change of [
@@ -389,6 +394,11 @@ test("classe les offres actives sans doublons", () => {
   );
   assert.equal(results[0].title, "Saumon");
   assert.equal(results[0].group, "Viandes et poissons");
+});
+test("associe les principales chaînes à leur site officiel", () => {
+  assert.equal(storeWebsite("IGA Extra"), "https://www.iga.ca/fr");
+  assert.equal(storeWebsite("Metro Plus"), "https://www.metro.ca/");
+  assert.equal(storeWebsite("Commerce inconnu"), null);
 });
 test("réserve les circulaires aux commerces alimentaires", () => {
   const stores = [

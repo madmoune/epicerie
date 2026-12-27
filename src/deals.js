@@ -18,6 +18,35 @@ export const groups = {
 export const normalize = (s) =>
   s.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replaceAll("œ", "oe");
 const storeKey = (name) => normalize(name).replace(/[^a-z0-9]/g, "");
+const storeWebsites = [
+  ["adonis", "https://groupeadonis.ca/"],
+  ["marcheadonis", "https://groupeadonis.ca/"],
+  ["avril", "https://www.avril.ca/"],
+  ["costco", "https://www.costco.ca/?langId=-25"],
+  ["iga", "https://www.iga.ca/fr"],
+  ["maxi", "https://www.maxi.ca/fr/homepage"],
+  ["metro", "https://www.metro.ca/"],
+  ["provigo", "https://www.provigo.ca/fr"],
+  ["superc", "https://www.superc.ca/fr"],
+  ["walmart", "https://www.walmart.ca/fr"],
+  ["tigregeant", "https://www.gianttiger.com/fr"],
+  ["gianttiger", "https://www.gianttiger.com/fr"],
+  ["loblaws", "https://www.loblaws.ca/"],
+  ["realcanadiansuperstore", "https://www.realcanadiansuperstore.ca/"],
+  ["wholesaleclub", "https://www.wholesaleclub.ca/"],
+  ["ttsupermarket", "https://www.tntsupermarket.com/"],
+  ["tntsupermarket", "https://www.tntsupermarket.com/"],
+  ["marchett", "https://www.tntsupermarket.com/"],
+  ["rachellebery", "https://www.rachellebery.ca/"],
+];
+export function storeWebsite(name) {
+  const key = storeKey(name || "");
+  return (
+    storeWebsites.find(
+      ([prefix]) => key === prefix || key.startsWith(prefix),
+    )?.[1] || null
+  );
+}
 const grocers = new Set(
   [
     "Adonis",

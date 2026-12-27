@@ -1029,6 +1029,17 @@ dialog .add-list,
   font-weight: 700;
   color: var(--green);
 }
+.merchant-link {
+  width: fit-content;
+  margin-top: 7px;
+  color: var(--green);
+  font-size: 13px;
+  font-weight: 650;
+}
+.merchant-link svg {
+  width: 15px;
+  height: 15px;
+}
 .store svg,
 .expiry svg,
 .meta svg {

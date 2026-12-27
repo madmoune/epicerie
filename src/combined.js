@@ -87,6 +87,7 @@ export function mergeDeals(flyers, online) {
         updated: w.item.updated,
         image: f.item.image || w.item.image,
         unit: f.item.unit || w.item.unit,
+        ...(w.item.merchantUrl && { merchantUrl: w.item.merchantUrl }),
       });
       used.add(w.item.id);
     }

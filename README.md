@@ -8,6 +8,8 @@ La liste vérifie les articles non cochés provenant d’un magasin ou liés à 
 
 L’accueil montre les rabais. Une recherche inclut aussi les prix courants d’épiceries.ca. Les filtres permettent de limiter la sélection aux rabais ou aux prix courants. Les prix affichés dans la liste sont ceux du moment de l’ajout.
 
+En ouvrant un rabais, le bouton « Voir le produit chez… » mène directement à la fiche du détaillant quand épiceries.ca fournit ce lien. Sinon, un lien vers le site officiel de la chaîne est proposé quand elle est reconnue.
+
 On peut ajouter des produits depuis les cartes ou saisir librement des articles et des quantités dans Ma liste. Sans connexion, la liste est partagée dans ce navigateur. Après connexion, la liste privée se synchronise dans Firestore sous `users/{uid}/shopping/{id}`. Le bouton de copie importe les articles locaux non cochés et absents du compte, sans supprimer la liste locale.
 
 Une liste synchronisée peut être partagée avec « Partager cette liste ». La création du lien exige une connexion Google; toute personne qui possède ensuite le lien peut consulter, ajouter, cocher ou retirer des articles, sans compte. Les changements sont synchronisés en temps réel dans `sharedLists/{shareId}/items/{id}`. Le lien agit comme une invitation: il faut le transmettre uniquement aux personnes autorisées.
