@@ -170,8 +170,7 @@ function FoodCard({ food, edit, postal, openProduct, shopping, openList }) {
         title={added ? "Dans ma liste" : "Ajouter l’aliment à ma liste"}
         onClick={() => (added ? openList() : shopping.add(listItem))}
       >
-        {added ? <CircleCheck /> : <ListPlus />}
-        {added ? "Dans ma liste" : "Ajouter à ma liste"}
+        {added ? <CircleCheck aria-hidden="true" /> : <ListPlus aria-hidden="true" />}
       </button>
       {preview && (
         <div
