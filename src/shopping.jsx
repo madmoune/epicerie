@@ -10,8 +10,17 @@ import {
   Search,
   RefreshCw,
   ExternalLink,
+  Share2,
+  Link,
 } from "lucide-react";
-import { watchList, writeItem, deleteItem } from "./cloud";
+import {
+  watchList,
+  writeItem,
+  deleteItem,
+  watchSharedList,
+  writeSharedItem,
+  deleteSharedItem,
+} from "./cloud";
 import { normalize } from "./deals";
 import { useFoods } from "./foods.jsx";
 import { foodProducts, suggestFoods } from "./foods.js";
@@ -30,28 +39,53 @@ const matches = (item, p) =>
     ? item.foodId === p.foodId
     : normalize(item.title) === normalize(label(p)) &&
       item.store === (p.store || "");
-export function useShopping(uid, fail) {
+export function useShopping(uid, fail, shareId = null) {
   const [guest, setGuest] = useState(guestList);
   const [account, setAccount] = useState(null);
-  const items = uid ? (account?.uid === uid ? account.items : []) : guest;
-  const ready = !uid || account?.uid === uid;
+  const [shared, setShared] = useState(null);
+  const items = shareId
+    ? shared?.id === shareId
+      ? shared.items
+      : []
+    : uid
+      ? account?.uid === uid
+        ? account.items
+        : []
+      : guest;
+  const ready = shareId
+    ? shared?.id === shareId
+    : !uid || account?.uid === uid;
   const report = () =>
     fail(
-      "Impossible de sauvegarder la liste. Vérifiez votre connexion ou le stockage du navigateur.",
+      shareId
+        ? "Impossible de sauvegarder la liste partagée. Vérifiez votre connexion."
+        : "Impossible de sauvegarder la liste. Vérifiez votre connexion ou le stockage du navigateur.",
     );
   useEffect(() => {
     setAccount(null);
+    setShared(null);
+    if (shareId)
+      return watchSharedList(
+        shareId,
+        setShared,
+        () => fail("Cette liste partagée est introuvable ou n’est plus active."),
+      );
     if (uid)
       return watchList(
         uid,
         (items) => setAccount({ uid, items }),
         () => fail("Impossible de charger la liste de ce compte."),
       );
-  }, [uid]);
+  }, [uid, shareId]);
   function update(item, remove = false) {
     if (!ready) return false;
     fail("");
-    if (uid) {
+    if (shareId) {
+      (remove
+        ? deleteSharedItem(shareId, item.id)
+        : writeSharedItem(shareId, item)
+      ).catch(report);
+    } else if (uid) {
       (remove ? deleteItem(uid, item.id) : writeItem(uid, item)).catch(report);
     } else {
       const next = items.filter((i) => i.id !== item.id);
@@ -68,6 +102,10 @@ export function useShopping(uid, fail) {
   }
   async function clearAll() {
     if (!ready) return;
+    if (shareId) {
+      await Promise.all(items.map((item) => deleteSharedItem(shareId, item.id)));
+      return;
+    }
     if (uid) {
       await Promise.all(items.map((item) => deleteItem(uid, item.id)));
       return;
@@ -101,7 +139,7 @@ export function useShopping(uid, fail) {
     });
   }
   const toImport =
-    uid && ready
+    !shareId && uid && ready
       ? guest.filter(
           (g) =>
             !g.checked && !items.some((i) => i.id === g.id || matches(i, g)),
@@ -116,6 +154,9 @@ export function useShopping(uid, fail) {
     clearAll,
     has: (p) => items.some((i) => !i.checked && matches(i, p)),
     uid,
+    shared: Boolean(shareId),
+    shareId,
+    title: shared?.title,
   };
 }
 
@@ -230,8 +271,18 @@ function ListOffer({ result, postal }) {
   );
 }
 
-export function ShoppingList({ shopping, find, postal, stores, clearList }) {
-  const { items, add, update, ready, uid } = shopping;
+export function ShoppingList({
+  shopping,
+  find,
+  postal,
+  stores,
+  clearList,
+  onShare,
+  shareUrl,
+  onLeaveShare,
+  loginButton,
+}) {
+  const { items, add, update, ready, uid, shared } = shopping;
   const [name, setName] = useState("");
   const { foods, ready: foodsReady, failed } = useFoods();
   const [foodId, selectFood] = useState("");
@@ -255,6 +306,13 @@ export function ShoppingList({ shopping, find, postal, stores, clearList }) {
   const [quotes, setQuotes] = useState({});
   const [revision, refresh] = useState(0);
   const lastRefresh = useRef(0);
+  const [shareBusy, setShareBusy] = useState(false);
+  const [shareCopied, setShareCopied] = useState(false);
+  const [shareLink, setShareLink] = useState(shareUrl || "");
+  const [shareError, setShareError] = useState("");
+  useEffect(() => {
+    if (shareUrl) setShareLink(shareUrl);
+  }, [shareUrl]);
   useEffect(() => {
     const timers = checkTimers.current;
     return () => {
@@ -349,14 +407,105 @@ export function ShoppingList({ shopping, find, postal, stores, clearList }) {
     worker();
     return () => controller.abort();
   }, [keys, postal, stores, revision]);
+  async function copyShareLink() {
+    setShareBusy(true);
+    setShareError("");
+    let link = "";
+    try {
+      link = shareUrl || (await onShare?.());
+      if (!link) throw Error("Lien indisponible");
+      setShareLink(link);
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(link);
+      } else {
+        const input = document.createElement("textarea");
+        input.value = link;
+        input.setAttribute("readonly", "");
+        input.style.position = "fixed";
+        input.style.opacity = "0";
+        document.body.append(input);
+        try {
+          input.select();
+          if (!document.execCommand("copy")) throw Error("Copie impossible");
+        } finally {
+          input.remove();
+        }
+      }
+      setShareCopied(true);
+      setTimeout(() => setShareCopied(false), 2500);
+    } catch {
+      setShareError(
+        link
+          ? "Le lien est prêt. Copie-le depuis le champ ci-dessous."
+          : "Impossible de créer le lien. Vérifie ta connexion et réessaie.",
+      );
+    } finally {
+      setShareBusy(false);
+    }
+  }
   return (
     <section className="shopping">
       <h1>Ma liste d’épicerie</h1>
       <p>
-        {uid
+        {shared
+          ? "Cette liste est synchronisée en temps réel avec les personnes qui ont le lien."
+          : uid
           ? "Liste privée synchronisée avec ton compte Google."
           : "Liste enregistrée dans ce navigateur. Chaque compte Google a sa propre liste."}
       </p>
+      <div className="shopping-share" role="region" aria-label="Partage de la liste">
+        {shared ? (
+          <>
+            <div className="shopping-share-info">
+              <Share2 />
+              <span>
+                <b>Liste partagée</b>
+                <small>
+                  Toute personne qui a ce lien peut ajouter, cocher et retirer
+                  des articles.
+                </small>
+              </span>
+            </div>
+            <div className="shopping-share-actions">
+              <button disabled={!ready || shareBusy} onClick={copyShareLink}>
+                <Link />
+                {shareBusy
+                  ? "Préparation…"
+                  : shareCopied
+                    ? "Lien copié"
+                    : "Copier le lien"}
+              </button>
+              <button type="button" onClick={onLeaveShare}>
+                Quitter
+              </button>
+            </div>
+            {shareLink && (
+              <input
+                className="shopping-share-link"
+                aria-label="Lien de partage"
+                readOnly
+                value={shareLink}
+                onFocus={(e) => e.currentTarget.select()}
+              />
+            )}
+          </>
+        ) : onShare ? (
+          <button
+            disabled={!ready || !items.length || shareBusy}
+            onClick={copyShareLink}
+            title={items.length ? undefined : "Ajoute au moins un article"}
+          >
+            <Share2 />
+            {shareBusy ? "Création du lien…" : "Partager cette liste"}
+          </button>
+        ) : (
+          <div className="shopping-share-login">
+            <span>Connecte-toi pour créer un lien de partage.</span>
+            {loginButton}
+          </div>
+        )}
+        {shareError && <small role="alert">{shareError}</small>}
+      </div>
       {shopping.toImport.length > 0 && (
         <button onClick={() => shopping.toImport.forEach((i) => update(i))}>
           <Plus />

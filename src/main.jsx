@@ -59,6 +59,7 @@ import {
   remove,
   watchProfile,
   saveProfile,
+  createSharedList,
 } from "./cloud";
 import "@fontsource-variable/dm-sans";
 import "@fontsource-variable/fraunces";
@@ -85,6 +86,19 @@ const cities = {
 const city = (p) =>
   Object.keys(cities).find((c) => cities[c] === p) || format(p);
 const tabs = ["Épicerie", "Mes recettes", "Favoris", "Ma liste", "Aliments"];
+function readSharedListId() {
+  try {
+    const id = new URL(window.location.href).searchParams.get("liste");
+    return id && /^[A-Za-z0-9_-]{10,128}$/.test(id) ? id : null;
+  } catch {
+    return null;
+  }
+}
+function sharedListUrl(id) {
+  const url = new URL(window.location.href);
+  url.searchParams.set("liste", id);
+  return url.toString();
+}
 function Modal({ close, children, initialTop }) {
   const ref = useRef();
   useEffect(() => {
@@ -475,18 +489,19 @@ function RecipeForm({ recipe: r, recipes, submit, busy }) {
 }
 function App() {
   const [initial] = useState(readView);
+  const [sharedId, setSharedId] = useState(readSharedListId);
   const firstAuth = useRef(true);
   const restoreDetails = useRef(true);
   const [pending, setPending] = useState(false);
   const activeRequest = useRef(null);
-  const [tab, page] = useState(initial.tab ?? 0),
+  const [tab, page] = useState(() => (sharedId ? 3 : (initial.tab ?? 0))),
     [modal, show] = useState(null),
     [user, setUser] = useState(null),
     [profileUid, setProfileUid] = useState(null),
     [recipes, setRecipes] = useState([]),
     [error, fail] = useState(""),
     [busy, wait] = useState(false);
-  const shopping = useShopping(user?.uid, fail);
+  const shopping = useShopping(user?.uid, fail, sharedId);
   const directory = useFoodDirectory(user?.uid);
   const [foodFilter, setFoodFilter] = useState(initial.foodFilter || "");
   const [mode, setMode] = useState(initial.mode ?? "Rabais");
@@ -803,6 +818,25 @@ function App() {
       wait(false);
     }
   }
+  async function createShareLink() {
+    if (!user) throw Error("Connexion requise");
+    const id = await createSharedList(user.uid, shopping.items);
+    const link = sharedListUrl(id);
+    history.replaceState(null, "", link);
+    setSharedId(id);
+    page(3);
+    reset();
+    return link;
+  }
+  function leaveSharedList() {
+    const url = new URL(window.location.href);
+    url.searchParams.delete("liste");
+    history.replaceState(null, "", url);
+    setSharedId(null);
+    page(3);
+    reset();
+    fail("");
+  }
   const saved = (favorites[postal] || []).filter(keepFavorite);
   const fav = mergeDeals(
     saved.filter((f) => f.flyer),
@@ -1022,6 +1056,10 @@ function App() {
             postal={postal}
             stores={selectedStores}
             clearList={() => show({ clearList: true })}
+            onShare={user ? createShareLink : undefined}
+            shareUrl={sharedId ? sharedListUrl(sharedId) : ""}
+            onLeaveShare={leaveSharedList}
+            loginButton={loginButton}
             find={() => {
               navigate(0);
               setMode("Tous les prix");

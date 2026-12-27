@@ -75,6 +75,57 @@ export const writeItem = (uid, { id, ...fields }) =>
   setDoc(doc(shopping(uid), id), fields);
 export const deleteItem = (uid, id) => deleteDoc(doc(shopping(uid), id));
 
+const shared = (id) => doc(db, "sharedLists", id);
+const sharedItems = (id) => collection(shared(id), "items");
+export const watchSharedList = (id, update, fail) => {
+  let meta = null;
+  let items = [];
+  const emit = () => {
+    if (meta) update({ ...meta, items });
+  };
+  const stopMeta = onSnapshot(
+    shared(id),
+    (snap) => {
+      if (!snap.exists() || snap.data().active !== true) {
+        fail({ code: "not-found" });
+        return;
+      }
+      meta = { ...snap.data(), id: snap.id };
+      emit();
+    },
+    fail,
+  );
+  const stopItems = onSnapshot(
+    sharedItems(id),
+    (snap) => {
+      items = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
+      emit();
+    },
+    fail,
+  );
+  return () => {
+    stopMeta();
+    stopItems();
+  };
+};
+export const writeSharedItem = (shareId, { id, ...fields }) =>
+  setDoc(doc(sharedItems(shareId), id), fields);
+export const deleteSharedItem = (shareId, id) =>
+  deleteDoc(doc(sharedItems(shareId), id));
+export async function createSharedList(uid, items) {
+  const ref = doc(collection(db, "sharedLists"));
+  await setDoc(ref, {
+    ownerUid: uid,
+    title: "Ma liste d’épicerie",
+    active: true,
+    created: serverTimestamp(),
+  });
+  await Promise.all(
+    items.map(({ id, ...fields }) => setDoc(doc(sharedItems(ref.id), id), fields)),
+  );
+  return ref.id;
+}
+
 const foods = (uid) => collection(db, "users", uid, "foods");
 export const watchFoods = (uid, update, fail) =>
   onSnapshot(

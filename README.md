@@ -10,6 +10,8 @@ L’accueil montre les rabais. Une recherche inclut aussi les prix courants d’
 
 On peut ajouter des produits depuis les cartes ou saisir librement des articles et des quantités dans Ma liste. Sans connexion, la liste est partagée dans ce navigateur. Après connexion, la liste privée se synchronise dans Firestore sous `users/{uid}/shopping/{id}`. Le bouton de copie importe les articles locaux non cochés et absents du compte, sans supprimer la liste locale.
 
+Une liste synchronisée peut être partagée avec « Partager cette liste ». La création du lien exige une connexion Google; toute personne qui possède ensuite le lien peut consulter, ajouter, cocher ou retirer des articles, sans compte. Les changements sont synchronisés en temps réel dans `sharedLists/{shareId}/items/{id}`. Le lien agit comme une invitation: il faut le transmettre uniquement aux personnes autorisées.
+
 ## Rabais
 
 Flipp est limité aux enseignes alimentaires répertoriées dans `src/deals.js` et aux produits classés comme aliments ou boissons. Les commerces mixtes avec une offre d’épicerie, dont Walmart et Costco, restent inclus. Les nouveaux commerces doivent être ajoutés à cette liste. Pour épiceries.ca, les catégories 1 à 64 correspondent aux aliments et boissons.

@@ -99,6 +99,24 @@ try {
   await assertSucceeds(getDocs(collection(alice, "users/alice/shopping")));
   await assertSucceeds(setDoc(item(alice), { ...entry, checked: true }));
   await assertFails(setDoc(item(alice), { ...entry, quantity: 0 }));
+  const shared = (db) => doc(db, "sharedLists", "family-list");
+  const sharedItem = (db) => doc(db, "sharedLists/family-list/items/bananes");
+  await assertSucceeds(
+    setDoc(shared(alice), {
+      ownerUid: "alice",
+      title: "Ma liste d’épicerie",
+      active: true,
+      created: serverTimestamp(),
+    }),
+  );
+  const guest = env.unauthenticatedContext().firestore();
+  await assertSucceeds(getDoc(shared(guest)));
+  await assertSucceeds(setDoc(sharedItem(guest), entry));
+  await assertSucceeds(setDoc(sharedItem(guest), { ...entry, checked: true }));
+  await assertSucceeds(getDocs(collection(guest, "sharedLists/family-list/items")));
+  await assertFails(
+    setDoc(doc(guest, "sharedLists/other-list/items/bananes"), entry),
+  );
   const food = (db) => doc(db, "users/alice/foods/vegetable");
   const vegetable = {
     name: "Chou-fleur",
