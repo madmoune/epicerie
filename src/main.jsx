@@ -182,6 +182,16 @@ const sameOffer = (a, b) =>
     a.productId === b.productId &&
     a.store === b.store &&
     a.price === b.price);
+const readFavorites = (value) => {
+  try {
+    const parsed = typeof value === "string" ? JSON.parse(value) : value;
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? parsed
+      : {};
+  } catch {
+    return {};
+  }
+};
 function Comparison({ id }) {
   const [prices, setPrices] = useState(null);
   useEffect(() => {
@@ -486,9 +496,7 @@ function App() {
     [draft, type] = useState(initial.draft ?? ""),
     [data, setData] = useState(null),
     [reload, retry] = useState(0);
-  const [favorites, like] = useState(() =>
-    JSON.parse(localStorage.favs || "{}"),
-  );
+  const [favorites, like] = useState(() => readFavorites(localStorage.favs));
   const [group, choose] = useState(initial.group ?? "Tout"),
     [selectedStores, setSelectedStores] = useState(initial.stores ?? []),
     [sort, order] = useState(initial.sort ?? "Sélection"),
@@ -621,6 +629,13 @@ function App() {
       (profile) => {
         clearTimeout(timeout);
         setProfileError(null);
+        const localFavorites = readFavorites(localStorage.favs);
+        const hasAccountFavorites = typeof profile?.favorites === "string";
+        const accountFavorites = hasAccountFavorites
+          ? readFavorites(profile.favorites)
+          : localFavorites;
+        localStorage.favs = JSON.stringify(accountFavorites);
+        like(accountFavorites);
         const saved = profile?.postal;
         const nextPostal = saved || localStorage.postal || cities.Montréal;
         const savedStores = Array.isArray(profile?.stores)
@@ -635,10 +650,16 @@ function App() {
           setPostal(saved);
         } else setPostal(nextPostal);
         setSelectedStores(savedStores);
-        if (!profile || !saved || !Array.isArray(profile.stores))
+        if (
+          !profile ||
+          !saved ||
+          !Array.isArray(profile.stores) ||
+          !hasAccountFavorites
+        )
           saveProfile(user.uid, {
             postal: nextPostal,
             stores: savedStores,
+            favorites: JSON.stringify(accountFavorites),
           }).catch(() =>
             fail("Impossible de sauvegarder vos préférences de compte."),
           );
@@ -797,6 +818,10 @@ function App() {
     try {
       localStorage.favs = JSON.stringify(updated);
       like(updated);
+      if (user)
+        saveProfile(user.uid, { favorites: JSON.stringify(updated) }).catch(() =>
+          fail("Impossible de sauvegarder vos favoris.")
+        );
     } catch {
       fail("Stockage local plein. Retirez quelques favoris.");
     }
@@ -982,11 +1007,13 @@ function App() {
         {tab === 4 ? (
           <FoodLibrary
             openProduct={(linked) => show({ linked })}
+            openList={() => navigate(3)}
             postal={postal}
             loginButton={loginButton}
             edit={editFood}
             term={draft}
             setTerm={type}
+            shopping={shopping}
           />
         ) : tab === 3 ? (
           <ShoppingList

@@ -1088,6 +1088,10 @@ a {
 .food-card {
   position: relative;
 }
+.food-card > .food-add-list {
+  width: calc(100% - 28px);
+  margin: 0 14px 14px;
+}
 .food-preview {
   position: absolute;
   z-index: 3;

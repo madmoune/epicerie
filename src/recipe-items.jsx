@@ -381,94 +381,103 @@ export function RecipeItems({ recipe, postal, stores, shopping, openList }) {
         return (
           <div className="ingredient" key={row.id}>
             <b>{lineText(row)}</b>
-            {row.food && row.choices.length > 0 && (
-              <div className="food-options">
-                <small>
-                  {row.food.name} · Choisis un produit pour la liste
-                </small>
-                {row.choices.map((c) => {
-                  const price = c.quote?.flyer || c.quote?.price;
-                  const discount = c.quote?.flyer || price?.discounted;
-                  return (
-                    <button
-                      type="button"
-                      key={c.key}
-                      aria-pressed={c.key === row.selected.key}
-                      onClick={() =>
-                        select((prev) => ({ ...prev, [row.id]: c.key }))
-                      }
-                    >
-                      <span>
-                        {c.link.store} · {c.link.title}
-                        <small>{c.link.unit}</small>
-                      </span>
-                      <span>
-                        {price
-                          ? money(price.price)
-                          : c.quote
-                            ? "Prix inconnu"
-                            : "…"}
-                        {discount && <small>En rabais</small>}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-            {link && (
-              <>
-                <small>
-                  {[link.title, link.unit, link.store]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </small>
-                {!q ? (
-                  <small>Vérification du prix…</small>
-                ) : flyer ? (
-                  <a
-                    className="deal-link"
-                    target="_blank"
-                    rel="noreferrer"
-                    href={
-                      "https://flipp.com/fr-ca/flyer/" +
-                      flyer.flyer +
-                      "?postal_code=" +
-                      postal +
-                      "&item_id=" +
-                      flyer.id
-                    }
-                  >
-                    −{flyer.discount} % · {money(flyer.price)} jusqu’au{" "}
-                    {date(flyer.end)}
-                  </a>
-                ) : price ? (
-                  <a
-                    className="deal-link"
-                    target="_blank"
-                    rel="noreferrer"
-                    href={
-                      "https://epiceries.ca/view?i=" +
-                      encodeURIComponent(link.productId)
-                    }
-                  >
-                    {price.discounted ? "En rabais" : "Prix courant"} ·{" "}
-                    {money(price.price)} · {date(price.date)}
-                  </a>
-                ) : (
-                  <small>
-                    {q.failed
-                      ? "Prix indisponible"
-                      : "Aucun prix récent trouvé"}
-                  </small>
+            {(row.food && row.choices.length > 0 || link) && (
+              <details className="recipe-deals">
+                <summary>
+                  {row.food && row.choices.length > 0
+                    ? "Produits et rabais"
+                    : "Voir le rabais"}
+                </summary>
+                {row.food && row.choices.length > 0 && (
+                  <div className="food-options">
+                    <small>
+                      {row.food.name} · Choisis un produit pour la liste
+                    </small>
+                    {row.choices.map((c) => {
+                      const price = c.quote?.flyer || c.quote?.price;
+                      const discount = c.quote?.flyer || price?.discounted;
+                      return (
+                        <button
+                          type="button"
+                          key={c.key}
+                          aria-pressed={c.key === row.selected.key}
+                          onClick={() =>
+                            select((prev) => ({ ...prev, [row.id]: c.key }))
+                          }
+                        >
+                          <span>
+                            {c.link.store} · {c.link.title}
+                            <small>{c.link.unit}</small>
+                          </span>
+                          <span>
+                            {price
+                              ? money(price.price)
+                              : c.quote
+                                ? "Prix inconnu"
+                                : "…"}
+                            {discount && <small>En rabais</small>}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 )}
-              </>
+                {link && (
+                  <>
+                    <small>
+                      {[link.title, link.unit, link.store]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </small>
+                    {!q ? (
+                      <small>Vérification du prix…</small>
+                    ) : flyer ? (
+                      <a
+                        className="deal-link"
+                        target="_blank"
+                        rel="noreferrer"
+                        href={
+                          "https://flipp.com/fr-ca/flyer/" +
+                          flyer.flyer +
+                          "?postal_code=" +
+                          postal +
+                          "&item_id=" +
+                          flyer.id
+                        }
+                      >
+                        −{flyer.discount} % · {money(flyer.price)} jusqu’au{" "}
+                        {date(flyer.end)}
+                      </a>
+                    ) : price ? (
+                      <a
+                        className="deal-link"
+                        target="_blank"
+                        rel="noreferrer"
+                        href={
+                          "https://epiceries.ca/view?i=" +
+                          encodeURIComponent(link.productId)
+                        }
+                      >
+                        {price.discounted ? "En rabais" : "Prix courant"} ·{" "}
+                        {money(price.price)} · {date(price.date)}
+                      </a>
+                    ) : (
+                      <small>
+                        {q.failed
+                          ? "Prix indisponible"
+                          : "Aucun prix récent trouvé"}
+                      </small>
+                    )}
+                  </>
+                )}
+              </details>
             )}
             <button
               type="button"
               className="item-add"
               aria-label={added ? "Voir ma liste" : "Ajouter à la liste"}
               title={added ? "Voir ma liste" : "Ajouter à la liste"}
-              disabled={!shopping.ready || row.loading}
+              disabled={!shopping.ready}
               onClick={() =>
                 added ? openList() : shopping.add(products[index])
               }
@@ -484,7 +493,7 @@ export function RecipeItems({ recipe, postal, stores, shopping, openList }) {
       })}
       <button
         className="primary"
-        disabled={pending || !shopping.ready}
+        disabled={!shopping.ready}
         onClick={missing.length ? addMissing : openList}
       >
         {missing.length

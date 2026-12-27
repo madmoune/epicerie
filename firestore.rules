@@ -8,11 +8,13 @@ service cloud.firestore {
           && request.auth.token.email_verified == true;
       }
       function validProfile(r) {
-        return r.keys().hasOnly(['postal','stores'])
+        return r.keys().hasOnly(['postal','stores','favorites'])
           && r.postal is string
           && r.postal.matches('^[GHJ][0-9][ABCEGHJKLMNPRSTVWXYZ][0-9][ABCEGHJKLMNPRSTVWXYZ][0-9]$')
           && (!r.keys().hasAny(['stores'])
-            || (r.stores is list && r.stores.size() <= 100));
+            || (r.stores is list && r.stores.size() <= 100))
+          && (!r.keys().hasAny(['favorites'])
+            || (r.favorites is string && r.favorites.size() <= 900000));
       }
       allow read: if owner();
       allow create, update: if owner() && validProfile(request.resource.data);

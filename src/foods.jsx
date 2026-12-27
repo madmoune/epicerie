@@ -1,5 +1,15 @@
 import React, { useState, useEffect, useContext, createContext } from "react";
-import { Apple, Plus, Search, Check, Trash2, X, Package } from "lucide-react";
+import {
+  Apple,
+  Plus,
+  Search,
+  Check,
+  Trash2,
+  X,
+  Package,
+  ListPlus,
+  CircleCheck,
+} from "lucide-react";
 import { saveFood, deleteFood, watchFoods } from "./cloud";
 import { productLink, searchIngredient, lookupLinkImage } from "./ingredients";
 import {
@@ -80,7 +90,7 @@ export function ParentSelect({ value, onChange, exclude }) {
   );
 }
 
-function FoodCard({ food, edit, postal, openProduct }) {
+function FoodCard({ food, edit, postal, openProduct, shopping, openList }) {
   const [preview, setPreview] = useState(null);
   const timer = React.useRef();
   const id = React.useId();
@@ -111,6 +121,8 @@ function FoodCard({ food, edit, postal, openProduct }) {
     setPreview(null);
   }
   const { name, products } = food;
+  const listItem = { title: name, foodId: food.id };
+  const added = shopping.has(listItem);
   return (
     <div
       className="food-card"
@@ -148,6 +160,18 @@ function FoodCard({ food, edit, postal, openProduct }) {
               [...new Set(products.map((p) => p.store))].join(", ")
             : "Aucun produit lié"}
         </small>
+      </button>
+      <button
+        className="add-list food-add-list"
+        disabled={!shopping.ready}
+        aria-label={
+          added ? "Ouvrir ma liste" : "Ajouter l’aliment à ma liste"
+        }
+        title={added ? "Dans ma liste" : "Ajouter l’aliment à ma liste"}
+        onClick={() => (added ? openList() : shopping.add(listItem))}
+      >
+        {added ? <CircleCheck /> : <ListPlus />}
+        {added ? "Dans ma liste" : "Ajouter à ma liste"}
       </button>
       {preview && (
         <div
@@ -199,6 +223,8 @@ export function FoodLibrary({
   setTerm,
   postal,
   openProduct,
+  shopping,
+  openList,
 }) {
   const { uid, foods, ready, failed } = useFoods();
   const visible = groupFoods(foods, term);
@@ -209,6 +235,8 @@ export function FoodLibrary({
       edit={edit}
       postal={postal}
       openProduct={openProduct}
+      shopping={shopping}
+      openList={openList}
     />
   );
   if (!uid)

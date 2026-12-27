@@ -177,18 +177,15 @@ function ListOffer({ result, postal }) {
               : "Aucun rabais trouvé"}
       </small>
     );
-  const tag = first.regular ? "Prix courant" : "En rabais";
   return (
     <details className="list-offer">
       <summary>
-        <b className={first.regular ? "regular" : "discount"}>{tag}</b>{" "}
-        {first.discount ? "−" + first.discount + " % · " : ""}
-        <PricePair offer={first} /> {first.unit || first.size} · {first.store}
-        {first.end && <span> · jusqu’au {day(first.end)}</span>}
-        {first.updated && <span> · relevé du {day(first.updated)}</span>}
-        {result.offers.length > 1 && (
-          <span> · {result.offers.length} offres</span>
-        )}
+        <b className={first.regular ? "regular" : "discount"}>
+          Rabais trouvés
+        </b>{" "}
+        <span>
+          · {result.offers.length} offre{result.offers.length > 1 ? "s" : ""}
+        </span>
       </summary>
       {result.offers.map((p) => (
         <a
